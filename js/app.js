@@ -11,7 +11,7 @@ let state = {
     dollarToYuan: 7.0,
     autoPricePerKg: 6,
     autoTariffs: {
-      standard: { priceUsdPerKg: 6, dollarToYuan: 7 },
+      standard: { priceUsdPerKg: 5.5, dollarToYuan: 7 },
       economy: { priceUsdPerKg: 3.9, dollarToYuan: 7 }
     },
     airTariffs: { standard: 120, economy: 110, fast: 100 }
@@ -558,7 +558,7 @@ function getAutoTariffSettings(tariffKey = 'standard') {
   const tariffs = state.settings.autoTariffs || {};
   const configured = tariffs[tariffKey] || tariffs.standard || {};
   return {
-    priceUsdPerKg: tariffKey === 'economy' ? 3.9 : 6,
+    priceUsdPerKg: tariffKey === 'economy' ? 3.9 : 5.5,
     dollarToYuan: Number(configured.dollarToYuan) || state.settings.dollarToYuan || 7
   };
 }
@@ -572,7 +572,8 @@ function getOrderAutoTariffKey(order) {
 
 function getOrderAutoPricePerKg(order) {
   if (Number(order.autoPricePerKg) > 0) return Number(order.autoPricePerKg);
-  if (order.autoTariffKey) return getAutoTariffSettings(order.autoTariffKey).priceUsdPerKg;
+  if (order.autoTariffKey === 'economy') return 3.9;
+  if (order.autoTariffKey === 'standard') return 6;
   return state.settings.autoPricePerKg || 6;
 }
 
@@ -646,7 +647,13 @@ function saveOrder() {
 
   if (!order.product) return alert('Укажите товар');
 
-  storeAddress(order.id,'orderPost');
+  try {
+    if (document.getElementById('orderPost').value.trim()) storeAddress(order.id,'orderPost');
+  } catch (error) {
+    alert('Не удалось сохранить данные Европочты в браузере. Заказ не создан. Проверьте доступность хранилища и повторите.');
+    console.error(error);
+    return;
+  }
   state.orders.push(order);
   saveLocal();
   firebaseSave('orders', state.orders);
@@ -980,7 +987,7 @@ function updateAutoTariffLabels() {
   ['orderAutoTariff', 'editOrderAutoTariff'].forEach(id => {
     const select = document.getElementById(id);
     if (!select) return;
-    select.querySelector('option[value="standard"]').textContent = `6 $/кг · курс ${formatMoney(standard.dollarToYuan)} ¥/$`;
+    select.querySelector('option[value="standard"]').textContent = `5.50 $/кг · курс ${formatMoney(standard.dollarToYuan)} ¥/$`;
     select.querySelector('option[value="economy"]').textContent = `3.9 $/кг · курс ${formatMoney(economy.dollarToYuan)} ¥/$`;
   });
 }
@@ -993,9 +1000,9 @@ function saveSettings() {
     yuanToBynExchange: parseFloat(document.getElementById('setYuanToBynExchange').value) || 4.2,
     yuanToRub: parseFloat(document.getElementById('setYuanToRub').value) || 12,
     dollarToYuan: standardDollarToYuan,
-    autoPricePerKg: 6,
+    autoPricePerKg: state.settings.autoPricePerKg || 6,
     autoTariffs: {
-      standard: { priceUsdPerKg: 6, dollarToYuan: standardDollarToYuan },
+      standard: { priceUsdPerKg: 5.5, dollarToYuan: standardDollarToYuan },
       economy: { priceUsdPerKg: 3.9, dollarToYuan: economyDollarToYuan }
     },
     airTariffs: {
@@ -1064,6 +1071,9 @@ function openModal(type) {
   document.getElementById('modalOverlay').classList.add('active');
   document.getElementById('modal-' + type).classList.add('active');
   if (type === 'newOrder') {
+    document.getElementById('orderDeliveryType').value = 'auto';
+    document.getElementById('orderAutoTariff').value = 'standard';
+    document.getElementById('orderCurrency').value = 'BYN';
     document.getElementById('orderRate').value = state.settings.yuanToByn;
     toggleAirTariff();
   }
