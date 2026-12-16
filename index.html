@@ -183,7 +183,8 @@
         </select>
       </div>
 
-      <div id="ordersList"></div>
+      <button class="btn" onclick="prepare()">Оформить выбранные</button>
+      <p>Адреса, треки Европочты и защита от повторов действуют только в этом профиле браузера. Не очищайте данные сайта.</p><section id="parcels"></section><div id="ordersList"></div>
     </div>
 
     <!-- Reviews -->
@@ -359,6 +360,8 @@
         </div>
       </div>
 
+      <div class="form-group"><label>Данные для отправки Европочтой · только в этом браузере</label>
+        <textarea class="input" style="height:112px" rows="4" id="orderPost" onchange="normalizePost(this)" placeholder="ФИО&#10;Телефон (9 цифр)&#10;Адрес отделения&#10;Номер отделения"></textarea></div>
       <div class="form-group">
         <label>Комментарий</label>
         <input type="text" class="input" id="orderComment">
@@ -539,6 +542,8 @@
           <input type="text" class="input" id="editOrderTrack">
         </div>
       </div>
+      <div class="form-group"><label>Данные для отправки Европочтой · только в этом браузере</label>
+        <textarea class="input" style="height:112px" rows="4" id="editOrderPost" onchange="normalizePost(this)" placeholder="ФИО&#10;Телефон (9 цифр)&#10;Адрес отделения&#10;Номер отделения"></textarea></div>
       <div class="form-group">
         <label>Комментарий</label>
         <input type="text" class="input" id="editOrderComment">
@@ -578,6 +583,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="js/config.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/shipping.js"></script><script src="js/app.js?v=ep1"></script>
 </body>
 </html>

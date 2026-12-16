@@ -24,7 +24,8 @@ let selectedStatsMonth = getMonthKey(new Date());
 
 // ==================== INIT ====================
 document.addEventListener('DOMContentLoaded', () => {
-  initFirebase();
+  if (location.hostname === 'und33rrr.github.io') initFirebase();
+  else setSyncStatus('Локальная копия', false);
   loadLocal();
   initNavigation();
   renderAll();
@@ -131,6 +132,7 @@ function mergeSettings(incoming = {}) {
 // ==================== FIREBASE SAVE ====================
 function firebaseSave(path, data) {
   if (!useFirebase || !db) return;
+  if(path==='orders') data=data.map(({post,parcel,euTrack,...rest})=>rest);
   db.ref(path).set(data);
 }
 
@@ -430,7 +432,7 @@ function renderOrders() {
     filtered = filtered.filter(o =>
       (o.product || '').toLowerCase().includes(search) ||
       (o.telegram || '').toLowerCase().includes(search) ||
-      (o.trackNumber || '').toLowerCase().includes(search)
+      (o.trackNumber || privatePost(o.id).euTrack || '').toLowerCase().includes(search)
     );
   }
   if (status) filtered = filtered.filter(o => o.status === status);
@@ -439,6 +441,7 @@ function renderOrders() {
   filtered.sort((a, b) => b.createdAt - a.createdAt);
 
   const container = document.getElementById('ordersList');
+  refreshPost(filtered);
   if (filtered.length === 0) {
     container.innerHTML = '<div class="empty-state">Нет заказов</div>';
     return;
@@ -505,6 +508,7 @@ function renderOrderCard(order, compact) {
         Прибыль: ${profitDisplay}
         ${order.trackNumber ? `<br>Трек: <strong>${esc(order.trackNumber)}</strong>` : ''}
       </div>
+      ${postControls(order)}
       <button class="card-edit-bottom" onclick="editOrder('${order.id}')">Редактировать</button>
     </div>`;
 }
@@ -642,6 +646,7 @@ function saveOrder() {
 
   if (!order.product) return alert('Укажите товар');
 
+  storeAddress(order.id,'orderPost');
   state.orders.push(order);
   saveLocal();
   firebaseSave('orders', state.orders);
@@ -651,6 +656,7 @@ function saveOrder() {
 }
 
 function deleteOrder(id) {
+  if(privatePost(id).parcel) return alert("Заказ связан с посылкой");
   if (!confirm('Удалить заказ?')) return;
   state.orders = state.orders.filter(o => o.id !== id);
   saveLocal();
@@ -683,7 +689,10 @@ function editOrder(id) {
   document.getElementById('editOrderRate').value = order.rateYuanToCurrency || state.settings.yuanToByn;
   document.getElementById('editOrderClientPrice').value = order.clientPrice || '';
   document.getElementById('editOrderPrepayment').value = order.prepayment || '';
-  document.getElementById('editOrderTrack').value = order.trackNumber || '';
+  const trackField=document.getElementById('editOrderTrack');
+  trackField.value=order.trackNumber || privatePost(id).euTrack || '';
+  trackField.readOnly=!!privatePost(id).euTrack && !order.trackNumber;
+  document.getElementById('editOrderPost').value = privatePost(id).post || '';
   document.getElementById('editOrderComment').value = order.comment || '';
   toggleEditAirTariff();
   updateEditPreview();
@@ -737,6 +746,10 @@ function updateOrder() {
   const order = state.orders.find(o => o.id === id);
   if (!order) return;
 
+  if(privatePost(id).parcel&&!privatePost(id).euTrack) return alert("Сначала завершите оформление или уберите черновик");
+  if(!document.getElementById('editOrderProduct').value.trim()) return alert('Укажите товар');
+  storeAddress(id,'editOrderPost');
+  const previous = JSON.stringify(order);
   order.product = document.getElementById('editOrderProduct').value.trim();
   order.telegram = document.getElementById('editOrderTelegram').value.trim();
   order.deliveryType = document.getElementById('editOrderDeliveryType').value;
@@ -758,11 +771,13 @@ function updateOrder() {
   order.rateYuanToCurrency = parseFloat(document.getElementById('editOrderRate').value) || state.settings.yuanToByn;
   order.clientPrice = parseFloat(document.getElementById('editOrderClientPrice').value) || 0;
   order.prepayment = parseFloat(document.getElementById('editOrderPrepayment').value) || 0;
-  order.trackNumber = document.getElementById('editOrderTrack').value.trim();
+  if(!document.getElementById("editOrderTrack").readOnly) order.trackNumber = document.getElementById('editOrderTrack').value.trim();
+
   order.comment = document.getElementById('editOrderComment').value.trim();
 
   if (!order.product) return alert('Укажите товар');
 
+  if(previous===JSON.stringify(order)){closeModal();renderAll();return}
   saveLocal();
   firebaseSave('orders', state.orders);
   closeModal();
@@ -771,7 +786,7 @@ function updateOrder() {
 
 function clearOrderForm() {
   ['orderProduct', 'orderTelegram', 'orderPriceYuan', 'orderWeight',
-   'orderClientPrice', 'orderPrepayment', 'orderTrack', 'orderComment'].forEach(id => {
+   'orderClientPrice', 'orderPrepayment', 'orderTrack', 'orderPost', 'orderComment'].forEach(id => {
     document.getElementById(id).value = '';
   });
   document.getElementById('orderDeliveryType').value = 'auto';
