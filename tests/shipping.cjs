@@ -17,3 +17,15 @@ for(const patch of [{euTrack:'existing'},{parcel:{started:true}},{currency:'RUB'
 }
 assert.throws(()=>ctx.groupOrders([rows[0],{...rows[1],post:rows[1].post.replace('15-2','99')}]))
 console.log('Проверки группировки, сумм и отказов пройдены')
+for(const office of ['152 отделение','Отделение № 152','ОПС №0152','152','№152','152 ОПС']){
+  for(const address of ['', 'Тестовая ул., 12\n']){
+    const post='Тестов Тест Тестович\n+375 (29) 000-00-00\n'+address+office
+    const [parcel]=ctx.groupOrders([{...rows[0],post,clientPrice:110,prepayment:0}])
+    assert.equal(parcel.office,'152')
+    assert.equal(parcel.due,11000)
+    if(address)assert.equal(parcel.address,address.trim())
+  }
+}
+for(const bad of ['152/153','ул. Тестовая, 152','0','152 или 153'])
+  assert.throws(()=>ctx.groupOrders([{...rows[0],post:rows[0].post.replace(/\n11$/,'\n'+bad)}]),/последней строке/)
+assert.throws(()=>ctx.groupOrders([{...rows[0],post:rows[0].post.replace(/\n11$/,'\n554 отделение')}]),/отправителя/)

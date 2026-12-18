@@ -21,13 +21,13 @@ window.addEventListener('storage',e=>{if(e.key===postKey) renderOrders()})
 const chosen = new Set()
 function normalizePost(el) {
   const lines = el.value.trim().split(/\r?\n/).map(x=>x.trim().replace(/\s+/g,' '))
-  if(lines.length===3){
-    const m=lines[2].match(/^(?:ОПС|отделение)?\s*№?\s*(\d+)\s*(?:отделение|ОПС)?$/i)
-    if(m)lines.splice(2,1,'Сверьте адрес в Европочте',m[1])
-  }
-  if(lines.length===4) {
+  if(lines.length===3||lines.length===4) {
+    const m=lines.at(-1).match(/^(?:ОПС|отделение)?\s*№?\s*0*([1-9]\d{0,5})\s*(?:отделение|ОПС)?$/i)
+    if(m){
+      if(lines.length===3)lines.splice(2,0,'Сверьте адрес в Европочте')
+      lines[3]=m[1]
+    }
     lines[1]=lines[1].replace(/[ ()-]/g,'').replace(/^\+?375(?=\d{9}$)/,'')
-    lines[3]=lines[3].replace(/^(?:ОПС\s*)?№?\s*0*/i,'')
   }
   return el.value=lines.join('\n')
 }
@@ -42,8 +42,15 @@ function groupOrders(rows) {
     if(ids.has(o.id)||o.parcel||o.euTrack||['completed','sent_to_client'].includes(o.status)) throw Error('Повтор или уже отправлено')
     ids.add(o.id)
     const [name,phone,address,office,...extra]=normalizePost({value:o.post||''}).split('\n')
-    if(extra.length||!/^\p{L}[\p{L}’-]*(?: [\p{L}’-]+){1,2}$/u.test(name)||!/^\d{9}$/.test(phone)||!address||!/^\d+$/.test(office)||office==='554'||o.currency!=='BYN'||!o.clientPrice)
-      throw Error('Проверьте ФИО, телефон, адрес, ОПС и цену BYN — '+o.product)
+    const fail=msg=>{throw Error(o.product+' — '+msg)}
+    if(extra.length||address===undefined)fail('Введите отдельными строками ФИО, телефон, адрес и номер отделения. Адрес можно пропустить.')
+    if(!/^\p{L}[\p{L}’-]*(?: [\p{L}’-]+){1,2}$/u.test(name))fail('В первой строке укажите фамилию и имя, при наличии — отчество.')
+    if(!/^\d{9}$/.test(phone))fail('Во второй строке укажите телефон из 9 цифр или номер с +375.')
+    if(!address)fail('Укажите адрес отделения или удалите пустую строку перед номером.')
+    if(!/^[1-9]\d{0,5}$/.test(office))fail('В последней строке укажите одно отделение, например «152», «ОПС №152» или «152 отделение».')
+    if(office==='554')fail('Отделение получателя совпадает с отделением отправителя №554.')
+    if(o.currency!=='BYN')fail('Для оформления нужна цена в BYN.')
+    if(!(o.clientPrice>0))fail('Укажите цену для клиента больше нуля.')
     const key=[name.toLowerCase(),phone,office,address.toLowerCase()].join('|')
     for(const k of ['n'+name.toLowerCase(),'p'+phone]) {
       if(seen.has(k)&&seen.get(k)!==key) throw Error('Расходятся данные получателя — '+o.product)
