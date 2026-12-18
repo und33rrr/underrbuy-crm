@@ -19,15 +19,24 @@ function localRows(){
 }
 window.addEventListener('storage',e=>{if(e.key===postKey) renderOrders()})
 const chosen = new Set()
+function normalizePhone(raw) {
+  const digits=raw.replace(/[\s().\p{Pd}\u2212\u200b\u200e\u200f]/gu,'')
+  const match=digits.match(/^(?:\+?375|80|0)?(\d{9})$/)
+  return match?match[1]:raw
+}
 function normalizePost(el) {
   const lines = el.value.trim().split(/\r?\n/).map(x=>x.trim().replace(/\s+/g,' '))
+  if(lines.length===4&&!lines[2])lines.splice(2,1)
   if(lines.length===3||lines.length===4) {
+    lines[0]=lines[0].replace(/^ФИО\s*:\s*/i,'')
+    lines[1]=normalizePhone(lines[1].replace(/^(?:телефон|номер телефона|тел\.?)\s*:\s*/i,''))
+    if(lines.length===4)lines[2]=lines[2].replace(/^адрес(?: отделения)?\s*:\s*/i,'')
+    lines[lines.length-1]=lines.at(-1).replace(/^(?:номер отделения|отделение|ОПС)\s*:\s*/i,'')
     const m=lines.at(-1).match(/^(?:ОПС|отделение)?\s*№?\s*0*([1-9]\d{0,5})\s*(?:отделение|ОПС)?$/i)
     if(m){
       if(lines.length===3)lines.splice(2,0,'Сверьте адрес в Европочте')
       lines[3]=m[1]
     }
-    lines[1]=lines[1].replace(/[ ()-]/g,'').replace(/^\+?375(?=\d{9}$)/,'')
   }
   return el.value=lines.join('\n')
 }
