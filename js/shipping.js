@@ -85,13 +85,16 @@ function pending(rows) {
 }
 function amount(p){return p.due?(p.due/100).toFixed(2)+' BYN':'без наложенного'}
 function refreshPost(filtered) {
+  const handles=new Map(state.orders.map(o=>[o.id,o.telegram]))
+  const done=new Map()
+  for(const {parcel:p,euTrack:t} of localRows())if(p&&t)done.set(p.id,[p.products.join(', '),p.ids.map(id=>handles.get(id)).filter(Boolean).join(', '),'Европочта',t,'Оформлено'].join(' · '))
   for(const id of chosen) if(privatePost(id).parcel||!filtered.some(o=>o.id===id)) chosen.delete(id)
   document.getElementById('parcels').innerHTML=pending(localRows()).map((p,i)=>
-    `<div class="card">${esc(p.products.join(', '))}<br>${esc([p.name,p.phone,p.address,'ОПС №'+p.office].join(' · '))}<br>
+    `<div class="card">${esc(p.products.join(', ')+' · '+p.ids.map(id=>handles.get(id)).filter(Boolean).join(', '))}<br>${esc([p.name,p.phone,p.address,'ОПС №'+p.office].join(' · '))}<br>
     Минск №554 → №${esc(p.office)} · 1 кг · 11×11×11 см · оплата по настройке сайта, в отделении попросите оплату получателем · ${amount(p)}<br>
-    ${['queued','paused','processing','login','submitting'].includes(p.status)?'Задание заблокировано до завершения проверки':p.started?'Статус неизвестен. Сверьте историю Европочты. <input class="input" readonly placeholder="Трек из помощника" id="ep-'+p.id+'"> <button class="btn" onclick="finishPost('+i+')">Внести подтверждённый трек</button>':
-    '<button class="btn" onclick="openPost('+i+')">Скопировать и открыть Европочту</button> <button class="btn" onclick="cancelPost('+i+')">Убрать</button>'}</div>`).join('')+
-    (localRows().some(o=>o.parcel&&o.euTrack)?'<button class="btn" onclick="exportPost()">TXT всех подтверждённых</button>':'')
+    ${['queued','paused','processing','login','ready','submitting'].includes(p.status)?'Задание в очереди · см. панель помощника':p.started?'Статус неизвестен. Сверьте историю Европочты. <input class="input" readonly placeholder="Трек из помощника" id="ep-'+p.id+'"> <button class="btn" onclick="finishPost('+i+')">Внести подтверждённый трек</button>':
+    '<button class="btn" onclick="openPost('+i+')">Вручную · скопировать и открыть Европочту</button> <button class="btn" onclick="cancelPost('+i+')">Убрать</button>'}</div>`).join('')+
+    (done.size?'<details class="card"><summary>Оформлено · '+done.size+'</summary>'+[...done.values()].reverse().map(esc).join('<br>')+'</details><button class="btn" onclick="exportPost()">TXT всех подтверждённых</button>':'')
 }
 async function changePost(fn) {
   try {
@@ -123,7 +126,7 @@ function prepare(){
 }
 function updateParcel(rows,p,action,starting=false) {
   const members=rows.filter(o=>o.parcel?.id===p.id)
-  if(members.some(o=>['queued','paused','processing','login','submitting'].includes(o.parcel.status)||o.parcel.op!==p.op))throw Error('Состояние задания изменилось')
+  if(members.some(o=>['queued','paused','processing','login','ready','submitting'].includes(o.parcel.status)||o.parcel.op!==p.op))throw Error('Состояние задания изменилось')
   if(members.length!==p.ids.length||members.some(o=>!p.ids.includes(o.id)||o.euTrack||!!o.parcel.started!==!!p.started)) throw Error('Проверьте состав посылки')
   if(starting){
     const [fresh]=groupOrders(members.map(o=>({...o,parcel:null})))
@@ -165,3 +168,17 @@ function exportPost(batch){
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 }
+
+// Validate the currently displayed batch again against fresh CRM prices under lock.
+window.addEventListener('underrbuy-launch',async e=>{
+  const ids=JSON.parse(e.detail)
+  const list=pending(localRows()).filter(p=>ids.includes(p.id))
+  if(!list.length||list.length!==ids.length||list.some(p=>p.started))return
+  const run=crypto.randomUUID()
+  if(await changePost(rows=>{
+    if(rows.some(o=>['ready','submitting'].includes(o.parcel?.status)))throw Error('Уже есть активная партия')
+    for(const p of list)updateParcel(rows,p,o=>{
+      Object.assign(o.parcel,{dispatch:run,status:'ready'})
+    },true)
+  }))window.dispatchEvent(new CustomEvent('underrbuy-ready',{detail:run}))
+})

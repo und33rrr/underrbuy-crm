@@ -1,9 +1,76 @@
 {
- "manifest_version":3,"name":"Европочта · UNDERBUY","version":"0.2.0",
- "permissions":["storage"],
- "background":{"service_worker":"worker.js"},
- "content_scripts":[
- {"matches":["https://evropochta.by/calc/*","https://evropochta.by/order/*"],"js":["fill.js"]},
- {"matches":["https://und33rrr.github.io/underrbuy-crm/*"],"js":["return.js"]}
- ]
+  "manifest_version": 3,
+  "name": "Европочта · UNDERBUY",
+  "version": "1.0.0",
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://evropochta.by/login/*"
+      ],
+      "js": [
+        "login.js"
+      ]
+    },
+    {
+      "matches": [
+        "http://127.0.0.1/",
+        "http://127.0.0.1/index.html"
+      ],
+      "include_globs": [
+        "http://127.0.0.1:8765/",
+        "http://127.0.0.1:8765/index.html*"
+      ],
+      "js": [
+        "matching.js",
+        "queue.js",
+        "bridge.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://evropochta.by/history/*"
+      ],
+      "js": [
+        "matching.js",
+        "history.js"
+      ]
+    },
+    {
+      "matches": [
+        "http://127.0.0.1/tests/demo.html"
+      ],
+      "include_globs": [
+        "http://127.0.0.1:8765/tests/demo.html"
+      ],
+      "js": [
+        "demo.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://evropochta.by/calc/*",
+        "https://evropochta.by/order/*"
+      ],
+      "js": [
+        "fill.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://und33rrr.github.io/underrbuy-crm/",
+        "https://und33rrr.github.io/underrbuy-crm/index.html"
+      ],
+      "js": [
+        "matching.js",
+        "queue.js",
+        "bridge.js"
+      ]
+    }
+  ]
 }
