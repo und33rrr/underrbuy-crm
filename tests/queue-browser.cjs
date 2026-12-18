@@ -32,7 +32,7 @@ const ext=path.join(root,'chrome-helper')
      const fields=['type0','sender-type0','delivery-type0','cash-delivery-checkbox','cash-declared-value-checkbox']
      return route.fulfill({contentType:'text/html; charset=utf-8',body:'<script>document.addEventListener("change",e=>{if(e.target.type==="radio")document.querySelector("#postal-weight").remove()})</script><label><input type="radio" name="is-reciever-shipping" checked>Отправитель</label>'+ (calculators===3?'<label><input type="radio" name="cash-on-delivery-payer">За счет получателя</label>':'<label><input type="radio" name="is-reciever-shipping">Получатель</label>')+fields.map((f,i)=>'<input type="checkbox" id="postal-'+f+'" '+(i<3?'checked':'')+'>').join('')+
        ['weight','length','width','height'].map(f=>'<input id="postal-'+f+'">').join('')+
-       '<a href="/order/?warehouse-from=1&warehouse-to=2&postal-weight=1&postal-length=11&postal-width=11&postal-height=11">Заполнить бланк</a><select id="warehouse-from"><option></option><option value="1">№554 Минск</option></select><select id="warehouse-to"><option></option><option value="2">№11 Витебск</option></select>'})
+       '<a href="/order/?warehouse-from=1&warehouse-to=2&postal-weight=1&postal-length=11&postal-width=11&postal-height=11">Заполнить бланк</a><select id="warehouse-from"><option></option><option value="1">№554 Минск</option></select><select id="warehouse-to"><option></option><option value="2">№11 г. Витебск, пр-т Строителей, 15-2 (м-н &quot;Евроопт&quot;)</option></select>'})
    }
    return route.abort()
  })
@@ -48,6 +48,15 @@ const ext=path.join(root,'chrome-helper')
      el.dispatchEvent(new Event('input',{bubbles:true}))
      return document.getElementById(id+'Preview').textContent
    },id)
+   const choice=await page.evaluate(id=>{
+     const el=document.getElementById(id)
+     el.value='Тестов Иван Иванович\n291234567\nБрест Московская'
+     el.dispatchEvent(new Event('input',{bubbles:true}))
+     const buttons=[...document.getElementById(id+'Preview').querySelectorAll('button')]
+     buttons.find(b=>b.textContent.startsWith('№152 ')).click()
+     return [buttons.length,el.value]
+   },id)
+   assert.deepEqual(choice,[2,'Тестов Иван Иванович\n291234567\nг. Брест, ул. Московская, 342\n152'])
    assert.match(preview,/Тестов Иван Иванович.*291234567.*Московская, 342.*№152/s)
  }
  await page.evaluate(()=>{
@@ -115,7 +124,7 @@ const ext=path.join(root,'chrome-helper')
  await page.evaluate(()=>{
    localStorage.setItem('underrbuy.local.shipping.v2','[]')
    state.orders=[1,2].map(n=>({id:'ord_'+n,product:'Авто '+n,clientPrice:100,prepayment:100,currency:'BYN',trackNumber:'CN'+n,status:'in_transit'}))
-   const records=state.orders.map((o,i)=>[o.id,{post:'Тестов Тест'+(i?'а':'')+'\n29123456'+i+'\nВитебск\n11'}])
+   const records=state.orders.map((o,i)=>[o.id,{post:'Тестов Тест'+(i?'а':'')+'\n29123456'+i+'\n11'}])
    localStorage.setItem('underrbuy.local.shipping.v2',JSON.stringify(records))
    chosen.add('ord_1');chosen.add('ord_2')
    return prepare()

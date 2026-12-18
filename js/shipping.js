@@ -28,7 +28,7 @@ const personPattern=/^\p{L}[\p{L}’'-]*(?: \p{L}[\p{L}’'-]*){1,2}$/u
 const phonePattern=/(?<![\d+])(?:\+?375|8[ (.-]*0|0)?[ ().-]*(?:25|29|33|44|17)(?:[ ().-]*\d){7}(?!\d)/g
 const officePattern=/(?<![\p{L}\d])(?:(?:номер\s+отделения|отделение|опс|европочта|европочты)\s*:?\s*№?\s*|№\s*)0*([1-9]\d{0,5})(?![\p{L}\d/])/giu
 const officeAfter=/(?<![\d/])0*([1-9]\d{0,5})\s*(?:отделение|опс|европочта|европочты)(?!\p{L})/giu
-function parseMessage(raw){
+function parseMessage(raw,addressOnly=false){
   if(raw.length>1500)return
   let text=raw.replace(/[\p{Pd}\u2212]/gu,'-').replace(/[\u200b\u200e\u200f]/g,'').replace(/[^\S\n]+/g,' ')
     .replace(/(?:номер телефона|телефон|тел\.?|фио|адрес(?: отделения)?)\s*:\s*/gi,'\n')
@@ -50,7 +50,8 @@ function parseMessage(raw){
   }
   if(/№|отделени[ея]|(?<!\p{L})опс(?!\p{L})|\+|\d{7}/iu.test(text))return
   text=text.replace(/европочт[ауы]?/gi,'\n')
-  if(!office){
+  if(addressOnly&&office)return
+  if(!office&&!addressOnly){
     // A standalone line or a lone number without any address can identify an office.
     let nums=[...text.matchAll(/^[ ]*0*([1-9]\d{0,5})[ ]*$/gm)]
     if(!nums.length&&!/[а-яё]\s*,?\s*(?:ул\.|улица|пр-т|проспект|дом|д\.)/iu.test(text)){
@@ -80,19 +81,68 @@ function parseMessage(raw){
   const {i,name,rest}=candidates[0]
   parts[i]=rest
   const address=parts.filter(Boolean).join(', ')
-  if(address&&(!/\p{L}/u.test(address)||!/\d/.test(address)||!offices.length&&!raw.includes('\n')))return
+  if(address&&(!/\p{L}/u.test(address)||!/\d/.test(address)||!addressOnly&&!offices.length&&!raw.includes('\n')))return
   return [name,phone,address||'Сверьте адрес в Европочте',office]
 }
-function parsePost(raw){
+function parseFields(raw){
   const standard=standardPost({value:raw})
   const [name,phone,address,office,...extra]=standard.split('\n')
   const valid=!extra.length&&personPattern.test(name)&&/^\d{9}$/.test(phone)&&address&&/^[1-9]\d{0,5}$/.test(office)
+  if(valid&&epIndex.some(o=>o.id===office&&o.address===address))return standard
   if(valid&&!/\d{7}|№\s*\d+|отделение\s*\d+/i.test(address))return standard
   if(valid)return null
   const parsed=parseMessage(raw)
   if(parsed)return parsed.join('\n')
   return null
 }
+// Match complete building numbers, including unit suffixes. Partial matches are suggestions only.
+function officeKey(s){
+  return s.toLowerCase().replace(/ё/g,'е').replace(/\s*\([^()]*\)\s*$/,'')
+    .replace(/(?:^|[\s,])(?:республика беларусь|город|г|аг|гп|п|деревня|д|дом|ул|улица)(?=[.,\s])/gu,' ')
+    .replace(/проспект|пр-т|просп\./g,'пр-т').replace(/переулок/g,'пер')
+    .replace(/[.,№]/g,' ').replace(/\s*([/-])\s*/g,'$1').replace(/\s+/g,' ').trim()
+}
+const epIndex=typeof epDirectory==='undefined'?[]:Object.entries(epDirectory).map(([id,address])=>{
+  const full=officeKey(address)
+  const street=officeKey(address.split(',').slice(1).join(','))
+  return {id,address,full,street}
+})
+function searchOffices(address){
+  const key=officeKey(address)
+  if(!key)return []
+  const exact=epIndex.filter(o=>o.full===key||o.street===key)
+  if(exact.length)return exact
+  return epIndex.filter(o=>key.split(' ').every(word=>o.full.split(' ').includes(word)))
+}
+function lookupPost(raw){
+  const standard=parseFields(raw)
+  if(!epIndex.length)return {value:standard}
+  const text=raw.trim()
+  const number=text.match(/^(?:номер отделения|отделение|опс|европочта)?\s*:?\s*№?\s*0*([1-9]\d{0,5})\s*(?:отделение|опс)?$/i)
+  let fields=standard?.split('\n')
+  if(!number){
+    const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+    if((!fields||epIndex.some(o=>o.address===lines[2]))&&lines.length===3&&personPattern.test(lines[0])&&/^\d{9}$/.test(normalizePhone(lines[1])))
+      fields=[lines[0],normalizePhone(lines[1]),lines[2]]
+    else if(!fields)fields=parseMessage(raw,true)
+  }
+  const [name,phone,address,id]=fields||['','',number?'':text,number?.[1]]
+  const missing=!address||address==='Сверьте адрес в Европочте'
+  const matches=missing?[]:searchOffices(address)
+  const key=officeKey(address)
+  const exact=matches.filter(o=>o.full===key||o.street===key)
+  const byId=id&&epIndex.find(o=>o.id===id)
+  const pick=byId||(!id&&exact.length===1&&/\d/.test(key)&&/\p{L}/u.test(key)?exact[0]:null)
+  const result={name,phone,choices:matches}
+  if(id&&!byId)return {...result,error:'Отделения №'+id+' нет в справочнике. Проверьте номер в Европочте.'}
+  if(byId&&!missing&&!matches.includes(byId)){
+    return {...result,choices:[byId,...matches],error:'Номер и адрес не совпадают. Сверьте отделение с клиентом.'}
+  }
+  if(!pick)return {...result,error:matches.length?'Уточните адрес или выберите отделение.':'Укажите ФИО, телефон и номер отделения с № либо адрес с улицей и домом.'}
+  if(!name||!phone)return {...result,choices:[],error:'№'+pick.id+' · '+pick.address+'\nДля оформления добавьте ФИО и телефон.'}
+  return {value:[name,phone,pick.address,pick.id].join('\n')}
+}
+function parsePost(raw){return lookupPost(raw).value||null}
 function normalizePost(el){
   const formatted=parsePost(el.value)
   if(formatted)el.value=formatted
@@ -101,9 +151,23 @@ function normalizePost(el){
 function previewPost(el){
   const hint=document.getElementById(el.id+'Preview')
   if(!el.value.trim()){hint.textContent='';return}
-  const parsed=parsePost(el.value)
+  const {value:parsed,error,choices,name:client,phone:tel}=lookupPost(el.value)
   if(!parsed){
-    hint.textContent='Не удалось однозначно разобрать сообщение. Укажите ФИО, телефон, адрес и отделение отдельными строками. Перед номером отделения поставьте №.'
+    hint.textContent=error||'Проверьте данные получателя.'
+    if(choices?.length>10)hint.textContent+='\nНайдено отделений: '+choices.length+'. Уточните город и улицу.'
+    else for(const o of choices||[]){
+      const button=document.createElement('button')
+      button.type='button'
+      button.className='btn'
+      button.style.cssText='display:block;white-space:normal;height:auto;text-align:left;margin-top:5px'
+      button.textContent='№'+o.id+' · '+o.address
+      button.disabled=!client||!tel
+      button.onclick=()=>{
+        el.value=[client,tel,o.address,o.id].join('\n')
+        previewPost(el)
+      }
+      hint.append(button)
+    }
     return
   }
   const [name,phone,address,office]=parsed.split('\n')
@@ -135,7 +199,8 @@ function groupOrders(rows) {
   for(const o of rows) {
     if(ids.has(o.id)||o.parcel||o.euTrack||['completed','sent_to_client'].includes(o.status)) throw Error('Повтор или уже отправлено')
     ids.add(o.id)
-    const parsed=parsePost(o.post||'')
+    const {value:parsed,error}=lookupPost(o.post||'')
+    if(error)throw Error(o.product+' — '+error)
     const [name,phone,address,office,...extra]=(parsed||standardPost({value:o.post||''})).split('\n')
     const fail=msg=>{throw Error(o.product+' — '+msg)}
     if(extra.length||address===undefined)fail('Не удалось разобрать сообщение. Укажите номер отделения с № и проверьте ФИО и телефон. Можно ввести поля отдельными строками.')
