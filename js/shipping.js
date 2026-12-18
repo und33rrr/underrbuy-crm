@@ -18,7 +18,30 @@ function localRows(){
   return state.orders.map(({post,parcel,euTrack,...o})=>({...o,...records.get(o.id)}))
 }
 window.addEventListener('storage',e=>{if(e.key===postKey) renderOrders()})
-const chosen = new Set()
+const selectionKey='underrbuy.shipping.selection.v1'
+const chosen=new Set(), cdekChosen=new Set()
+let visibleOrders=null
+function loadSelection(){
+  chosen.clear()
+  cdekChosen.clear()
+  const saved=JSON.parse(window.localStorage?.getItem(selectionKey)||'{}')
+  for(const id of saved.ep||[])chosen.add(id)
+  for(const id of saved.cdek||[])if(!chosen.has(id))cdekChosen.add(id)
+}
+loadSelection()
+window.addEventListener('storage',e=>{
+  if(e.key===selectionKey){loadSelection();renderOrders()}
+})
+function saveSelection(){
+  localStorage.setItem(selectionKey,JSON.stringify({ep:[...chosen],cdek:[...cdekChosen]}))
+}
+function selectCarrier(id,carrier,checked){
+  chosen.delete(id)
+  cdekChosen.delete(id)
+  if(checked)(carrier==='ep'?chosen:cdekChosen).add(id)
+  saveSelection()
+  renderOrders()
+}
 function normalizePhone(raw) {
   const digits=raw.replace(/[\s().\p{Pd}\u2212\u200b\u200e\u200f]/gu,'')
   const match=digits.match(/^(?:\+?375|80|0)?(\d{9})$/)
@@ -260,7 +283,8 @@ function postControls(o) {
   if(o.euTrack) return '<button class="btn" onclick="navigator.clipboard.writeText(this.innerText)"> '+esc(o.euTrack)+'</button>'
   if(o.parcel) return o.parcel.started?'Европочта · нужна сверка':'Европочта · подготовлено'
   if(!/^ord_\w+$/.test(o.id)) return ''
-  return `<label><input type="checkbox" ${chosen.has(o.id)?'checked':''} onchange="chosen[this.checked?'add':'delete']('${o.id}')"> Европочта</label>
+  return `<label><input type="checkbox" ${chosen.has(o.id)?'checked':''} onchange="selectCarrier('${o.id}','ep',this.checked)"> Европочта</label>
+    <label title="Только отметка, без оформления"><input type="checkbox" ${cdekChosen.has(o.id)?'checked':''} onchange="selectCarrier('${o.id}','cdek',this.checked)"> СДЭК</label>
     <details><summary style="cursor:pointer">Уже оформлено</summary>
     <input class="input" placeholder="Трек Европочты" id="existing-${o.id}" maxlength="26">
     <button class="btn" onclick="attachExisting('${o.id}')">Сохранить трек без заявки</button></details>`
@@ -274,7 +298,6 @@ function attachExisting(id){
       throw Error('Заказ уже связан с посылкой или трек занят')
     o.parcel={id:crypto.randomUUID(),ids:[id],products:[o.product],status:'created',matchedBy:'manual'}
     o.euTrack=track
-    chosen.delete(id)
   })
 }
 function pending(rows) {
@@ -285,7 +308,19 @@ function refreshPost(filtered) {
   const handles=new Map(state.orders.map(o=>[o.id,o.telegram]))
   const done=new Map()
   for(const {parcel:p,euTrack:t} of localRows())if(p&&t)done.set(p.id,[p.products.join(', '),p.ids.map(id=>handles.get(id)).filter(Boolean).join(', '),'Европочта',t,'Оформлено'].join(' · '))
-  for(const id of chosen) if(privatePost(id).parcel||!filtered.some(o=>o.id===id)) chosen.delete(id)
+  const records=readPost()
+  let changed=false
+  for(const set of [chosen,cdekChosen])for(const id of set){
+    if(records.get(id)?.parcel||records.get(id)?.euTrack){set.delete(id);changed=true}
+  }
+  if(changed)saveSelection()
+  visibleOrders=new Set(filtered.map(o=>o.id))
+  const count=filtered.filter(o=>chosen.has(o.id)).length
+  const cdek=filtered.filter(o=>cdekChosen.has(o.id)).length
+  const btn=document.getElementById('prepareSelected')
+  btn.disabled=!count
+  btn.textContent='Оформить выбранные · Европочта ('+count+')'
+  document.getElementById('selectionInfo').textContent='В текущем списке · СДЭК '+cdek+' (только отметка)'
   document.getElementById('parcels').innerHTML=pending(localRows()).map((p,i)=>
     `<div class="card">${esc(p.products.join(', ')+' · '+p.ids.map(id=>handles.get(id)).filter(Boolean).join(', '))}<br>${esc([p.name,p.phone,p.address,'ОПС №'+p.office].join(' · '))}<br>
     Минск №554 → №${esc(p.office)} · 1 кг · 11×11×11 см · оплата по настройке сайта, в отделении попросите оплату получателем · ${amount(p)}<br>
@@ -309,11 +344,12 @@ async function changePost(fn) {
 }
 function prepare(){
 
-  if(!chosen.size) return alert('Выберите заказы')
+  const ids=new Set([...chosen].filter(id=>!visibleOrders||visibleOrders.has(id)))
+  if(!ids.size)return alert('Выберите заказы Европочты в текущем списке')
   const batch=crypto.randomUUID()
   return changePost(rows=>{
-    const selected=rows.filter(o=>chosen.has(o.id))
-    if(!selected.length||selected.length!==chosen.size)throw Error('Выбор изменился')
+    const selected=rows.filter(o=>ids.has(o.id))
+    if(!selected.length||selected.length!==ids.size)throw Error('Выбор изменился')
     const groups=groupOrders(selected)
     for(const g of groups) {
       const parcel={...g,batch,id:crypto.randomUUID()}

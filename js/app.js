@@ -442,7 +442,11 @@ function renderOrders() {
       [o.trackNumber, privatePost(o.id).euTrack].some(t => (t || '').toLowerCase().includes(search))
     );
   }
-  if (status) filtered = filtered.filter(o => o.status === status);
+  if (status==='selected_ep'||status==='selected_cdek') {
+    const selection=status==='selected_ep'?chosen:cdekChosen
+    const records=readPost()
+    filtered=filtered.filter(o=>selection.has(o.id)&&!records.get(o.id)?.parcel&&!records.get(o.id)?.euTrack)
+  } else if (status) filtered = filtered.filter(o => o.status === status);
   if (delivery) filtered = filtered.filter(o => o.deliveryType === delivery);
 
   filtered.sort((a, b) => b.createdAt - a.createdAt);

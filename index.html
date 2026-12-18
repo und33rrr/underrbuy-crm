@@ -170,6 +170,10 @@
         <input type="text" class="input" id="orderSearch" placeholder="Поиск по названию, Telegram или трек-номеру...">
         <select class="select" id="filterStatus">
           <option value="">Все статусы</option>
+          <optgroup label="Выбраны для отправки">
+            <option value="selected_ep">Выбраны · Европочта</option>
+            <option value="selected_cdek">Выбраны · СДЭК</option>
+          </optgroup>
           <option value="awaiting">Ожидает</option>
           <option value="in_transit">В пути</option>
           <option value="received_by_me">Получен мной</option>
@@ -183,7 +187,7 @@
         </select>
       </div>
 
-      <button class="btn" onclick="prepare()">Оформить выбранные</button>
+      <button class="btn" id="prepareSelected" onclick="prepare()">Оформить выбранные</button> <small id="selectionInfo"></small>
       <p>Адреса, треки Европочты и защита от повторов действуют только в этом профиле браузера. Не очищайте данные сайта.</p><section id="parcels"></section><div id="ordersList"></div>
     </div>
 
@@ -583,6 +587,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="js/config.js"></script>
-  <script src="js/offices.js?v=ep8"></script><script src="js/shipping.js?v=ep9"></script><script src="js/app.js?v=ep7"></script>
+  <script src="js/offices.js?v=ep8"></script><script src="js/shipping.js?v=ep10"></script><script src="js/app.js?v=ep10"></script>
 </body>
 </html>
