@@ -26,6 +26,13 @@ let selectedStatsMonth = getMonthKey(new Date());
 document.addEventListener('DOMContentLoaded', () => {
   if (location.hostname === 'und33rrr.github.io') initFirebase();
   else setSyncStatus('Локальная копия', false);
+  if(location.origin==='http://127.0.0.1:8765'){
+    const link=document.createElement('a')
+    link.href='/tests/demo.html'
+    link.className='btn'
+    link.textContent='Проверить Европочту на тестовых товарах'
+    document.getElementById('parcels').before(link)
+  }
   loadLocal();
   initNavigation();
   renderAll();
@@ -432,7 +439,7 @@ function renderOrders() {
     filtered = filtered.filter(o =>
       (o.product || '').toLowerCase().includes(search) ||
       (o.telegram || '').toLowerCase().includes(search) ||
-      (o.trackNumber || privatePost(o.id).euTrack || '').toLowerCase().includes(search)
+      [o.trackNumber, privatePost(o.id).euTrack].some(t => (t || '').toLowerCase().includes(search))
     );
   }
   if (status) filtered = filtered.filter(o => o.status === status);
@@ -621,7 +628,10 @@ function getProfitByn(order) {
 }
 
 // ==================== ORDERS CRUD ====================
-function saveOrder() {
+function saveOrder(...args) {
+  return navigator.locks.request(postKey,()=>saveOrderLocked(...args))
+}
+function saveOrderLocked() {
   const autoTariffKey = document.getElementById('orderAutoTariff').value;
   const autoTariff = getAutoTariffSettings(autoTariffKey);
   const order = {
@@ -662,7 +672,10 @@ function saveOrder() {
   renderAll();
 }
 
-function deleteOrder(id) {
+function deleteOrder(...args) {
+  return navigator.locks.request(postKey,()=>deleteOrderLocked(...args))
+}
+function deleteOrderLocked(id) {
   if(privatePost(id).parcel) return alert("Заказ связан с посылкой");
   if (!confirm('Удалить заказ?')) return;
   state.orders = state.orders.filter(o => o.id !== id);
@@ -748,7 +761,10 @@ function updateEditPreview() {
   profitEl.style.color = profit >= 0 ? 'var(--black)' : '#c00';
 }
 
-function updateOrder() {
+function updateOrder(...args) {
+  return navigator.locks.request(postKey,()=>updateOrderLocked(...args))
+}
+function updateOrderLocked() {
   const id = document.getElementById('editOrderId').value;
   const order = state.orders.find(o => o.id === id);
   if (!order) return;

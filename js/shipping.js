@@ -2,7 +2,10 @@
 const postKey='underrbuy.local.shipping.v2'
 function readPost(){return new Map(JSON.parse(localStorage.getItem(postKey)||'[]'))}
 function privatePost(id){return readPost().get(id)||{}}
-function writePost(records){localStorage.setItem(postKey,JSON.stringify([...records]))}
+function writePost(records){localStorage.setItem(postKey,JSON.stringify([...records]))
+  window.dispatchEvent(new Event('underrbuy-change'))
+}
+window.addEventListener('underrbuy-refresh',()=>renderOrders())
 function storeAddress(id,field){
   const records=readPost(), record=records.get(id)||{}
   if(record.parcel&&!record.euTrack) throw Error('Посылка в очереди')
@@ -18,6 +21,10 @@ window.addEventListener('storage',e=>{if(e.key===postKey) renderOrders()})
 const chosen = new Set()
 function normalizePost(el) {
   const lines = el.value.trim().split(/\r?\n/).map(x=>x.trim().replace(/\s+/g,' '))
+  if(lines.length===3){
+    const m=lines[2].match(/^(?:ОПС|отделение)?\s*№?\s*(\d+)\s*(?:отделение|ОПС)?$/i)
+    if(m)lines.splice(2,1,'Сверьте адрес в Европочте',m[1])
+  }
   if(lines.length===4) {
     lines[1]=lines[1].replace(/[ ()-]/g,'').replace(/^\+?375(?=\d{9}$)/,'')
     lines[3]=lines[3].replace(/^(?:ОПС\s*)?№?\s*0*/i,'')
@@ -54,9 +61,24 @@ function groupOrders(rows) {
 function postControls(o) {
   o={id:o.id,...privatePost(o.id)}
   if(o.euTrack) return '<button class="btn" onclick="navigator.clipboard.writeText(this.innerText)"> '+esc(o.euTrack)+'</button>'
-  if(o.parcel) return 'Европочта · в очереди'
+  if(o.parcel) return o.parcel.started?'Европочта · нужна сверка':'Европочта · подготовлено'
   if(!/^ord_\w+$/.test(o.id)) return ''
-  return `<label><input type="checkbox" ${chosen.has(o.id)?'checked':''} onchange="chosen[this.checked?'add':'delete']('${o.id}')"> Европочта</label>`
+  return `<label><input type="checkbox" ${chosen.has(o.id)?'checked':''} onchange="chosen[this.checked?'add':'delete']('${o.id}')"> Европочта</label>
+    <details><summary style="cursor:pointer">Уже оформлено</summary>
+    <input class="input" placeholder="Трек Европочты" id="existing-${o.id}" maxlength="26">
+    <button class="btn" onclick="attachExisting('${o.id}')">Сохранить трек без заявки</button></details>`
+}
+function attachExisting(id){
+  const track=document.getElementById('existing-'+id).value.trim().toUpperCase()
+  if(!/^BY\d{6,24}$/.test(track))return alert('Введите номер Европочты BY и цифры')
+  return changePost(rows=>{
+    const o=rows.find(x=>x.id===id)
+    if(!o||o.parcel||o.euTrack||[...readPost().values()].some(r=>r.euTrack?.toUpperCase()===track))
+      throw Error('Заказ уже связан с посылкой или трек занят')
+    o.parcel={id:crypto.randomUUID(),ids:[id],products:[o.product],status:'created',matchedBy:'manual'}
+    o.euTrack=track
+    chosen.delete(id)
+  })
 }
 function pending(rows) {
   return [...new Map(rows.filter(o=>o.parcel&&!o.euTrack).map(o=>[o.parcel.id,o.parcel])).values()]
@@ -66,8 +88,8 @@ function refreshPost(filtered) {
   for(const id of chosen) if(privatePost(id).parcel||!filtered.some(o=>o.id===id)) chosen.delete(id)
   document.getElementById('parcels').innerHTML=pending(localRows()).map((p,i)=>
     `<div class="card">${esc(p.products.join(', '))}<br>${esc([p.name,p.phone,p.address,'ОПС №'+p.office].join(' · '))}<br>
-    Минск №554 → №${esc(p.office)} · 1 кг · 11×11×11 см · оплата по настройке сайта · ${amount(p)}<br>
-    ${p.started?'Статус неизвестен. Сверьте историю Европочты. <input class="input" readonly placeholder="Трек из помощника" id="ep-'+p.id+'"> <button class="btn" onclick="finishPost('+i+')">Внести подтверждённый трек</button>':
+    Минск №554 → №${esc(p.office)} · 1 кг · 11×11×11 см · оплата по настройке сайта, в отделении попросите оплату получателем · ${amount(p)}<br>
+    ${['queued','paused','processing','login','submitting'].includes(p.status)?'Задание заблокировано до завершения проверки':p.started?'Статус неизвестен. Сверьте историю Европочты. <input class="input" readonly placeholder="Трек из помощника" id="ep-'+p.id+'"> <button class="btn" onclick="finishPost('+i+')">Внести подтверждённый трек</button>':
     '<button class="btn" onclick="openPost('+i+')">Скопировать и открыть Европочту</button> <button class="btn" onclick="cancelPost('+i+')">Убрать</button>'}</div>`).join('')+
     (localRows().some(o=>o.parcel&&o.euTrack)?'<button class="btn" onclick="exportPost()">TXT всех подтверждённых</button>':'')
 }
@@ -90,7 +112,9 @@ function prepare(){
   if(!chosen.size) return alert('Выберите заказы')
   const batch=crypto.randomUUID()
   return changePost(rows=>{
-    const groups=groupOrders(rows.filter(o=>chosen.has(o.id)))
+    const selected=rows.filter(o=>chosen.has(o.id))
+    if(!selected.length||selected.length!==chosen.size)throw Error('Выбор изменился')
+    const groups=groupOrders(selected)
     for(const g of groups) {
       const parcel={...g,batch,id:crypto.randomUUID()}
       for(const o of rows) if(g.ids.includes(o.id)) o.parcel=parcel
@@ -99,6 +123,7 @@ function prepare(){
 }
 function updateParcel(rows,p,action,starting=false) {
   const members=rows.filter(o=>o.parcel?.id===p.id)
+  if(members.some(o=>['queued','paused','processing','login','submitting'].includes(o.parcel.status)||o.parcel.op!==p.op))throw Error('Состояние задания изменилось')
   if(members.length!==p.ids.length||members.some(o=>!p.ids.includes(o.id)||o.euTrack||!!o.parcel.started!==!!p.started)) throw Error('Проверьте состав посылки')
   if(starting){
     const [fresh]=groupOrders(members.map(o=>({...o,parcel:null})))
@@ -113,7 +138,7 @@ function cancelPost(i){
 async function openPost(i){
   const p=pending(localRows())[i]
   if(!p||p.started||!confirm('Проверили состав и сумму? После перехода повтор заблокирован до сверки трека.')) return
-  if(!await changePost(rows=>updateParcel(rows,p,o=>{o.parcel.started=true},true))) return
+  if(!await changePost(rows=>updateParcel(rows,p,o=>{o.parcel.started=true;o.parcel.status='unknown';o.parcel.startedAt=Date.now()},true))) return
   const {name,phone,address,office,due,id}=p
   try {await navigator.clipboard.writeText(JSON.stringify({name,phone,address,office,due,id}))}
   catch {alert('Буфер обмена недоступен. Перенесите данные вручную.')}
@@ -127,13 +152,13 @@ async function finishPost(i){
   if(!/^[A-Z0-9-]{6,40}$/.test(track)||[...readPost().values()].some(o=>o.euTrack===track)) return alert('Некорректный или повторный трек')
   if(await changePost(rows=>{
     if([...readPost().values()].some(o=>o.euTrack===track)) throw Error('Повтор трека')
-    updateParcel(rows,p,o=>{o.euTrack=track})
+    updateParcel(rows,p,o=>{o.euTrack=track;o.parcel.status='created';o.parcel.matches=[]})
   })) exportPost(p.batch)
 }
 function exportPost(batch){
   const lines=new Map()
   for(const {parcel:p,euTrack:t} of localRows()) if(t&&p&&(!batch||batch===p.batch))
-    lines.set(p.id,[p.products.join(', '),t,p.name,'ОПС №'+p.office+' '+p.address,amount(p)].map(x=>x.replace(/\s+/g,' ')).join(' | '))
+    lines.set(p.id,[p.products.join(', '),'Европочта',t,'Оформлено'].map(x=>x.replace(/\s+/g,' ')).join(' | '))
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([[...lines.values()].join('\r\n')],{type:'text/plain;charset=utf-8'}))
   a.download='Европочта-'+Date.now()+'.txt'
