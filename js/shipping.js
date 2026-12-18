@@ -114,13 +114,42 @@ function searchOffices(address){
   if(exact.length)return exact
   return epIndex.filter(o=>key.split(' ').every(word=>o.full.split(' ').includes(word)))
 }
+function recipientTemplate(raw){
+  const labels=[
+    /^фио(?:\s+полностью)?(?=[\s:—–-]|$)/i,
+    /^(?:номер\s+)?телефона?(?=[\s:—–+(\d-]|$)/i,
+    /^адрес\s+отделения(?:\s+европочты)?(?:\s*\(город,\s*улица,\s*дом\))?/i,
+    /^номер\s+отделения(?:\s+европочты)?/i
+  ]
+  const fields=new Map()
+  let other=false
+  for(const line of raw.split(/[\r\n•●▪]+/)){
+    const text=line.trim().replace(/^[-–—*]\s+/,'')
+    if(!text||/^Для оформления отправки Европочтой пришлите, пожалуйста, данные одним сообщением:$/i.test(text)||
+       /^Доставка оплачивается при получении[.!]?\s*(?:🤝)?$/i.test(text))continue
+    const i=labels.findIndex(re=>re.test(text))
+    if(i<0){other=true;continue}
+    if(fields.has(i))return {error:'Один из пунктов повторяется. Вставьте данные одного получателя.'}
+    fields.set(i,text.replace(labels[i],'').replace(/^[\s:—–-]+/,'').trim().replace(/\s+/g,' '))
+  }
+  if(fields.size<3||!fields.has(0)||!fields.has(1))return
+  if(other)return {error:'Проверьте лишние строки. Впишите данные сразу после каждого пункта.'}
+  const name=fields.get(0),phone=normalizePhone(fields.get(1)),address=fields.get(2)||'',number=fields.get(3)||''
+  if(!personPattern.test(name)||!/^\d{9}$/.test(phone))return {error:'Проверьте ФИО и телефон в шаблоне.'}
+  const office=number.match(/^(?:ОПС|отделение)?\s*№?\s*0*([1-9]\d{0,5})\s*(?:отделение|ОПС)?$/i)?.[1]
+  if(number&&!office)return {error:'Проверьте номер отделения в шаблоне.'}
+  if(!office&&!address)return {error:'Заполните номер или адрес отделения.'}
+  return {fields:[name,phone,address,office]}
+}
 function lookupPost(raw){
+  const template=recipientTemplate(raw)
+  if(template?.error)return template
   const standard=parseFields(raw)
   if(!epIndex.length)return {value:standard}
   const text=raw.trim()
   const number=text.match(/^(?:номер отделения|отделение|опс|европочта)?\s*:?\s*№?\s*0*([1-9]\d{0,5})\s*(?:отделение|опс)?$/i)
-  let fields=standard?.split('\n')
-  if(!number){
+  let fields=template?.fields||standard?.split('\n')
+  if(!number&&!template){
     const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
     if((!fields||epIndex.some(o=>o.address===lines[2]))&&lines.length===3&&personPattern.test(lines[0])&&/^\d{9}$/.test(normalizePhone(lines[1])))
       fields=[lines[0],normalizePhone(lines[1]),lines[2]]

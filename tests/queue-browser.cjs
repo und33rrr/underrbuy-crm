@@ -44,7 +44,7 @@ const ext=path.join(root,'chrome-helper')
  for(const id of ['orderPost','editOrderPost']){
    const preview=await page.evaluate(id=>{
      const el=document.getElementById(id)
-     el.value='№152 Тестов Иван Иванович +375 (29) 123-45-67 г. Брест, ул. Московская, 342'
+     el.value='• ФИО полностью Тестов Иван Иванович\n\n• Номер телефона +375 (29) 123-45-67\n\n• Номер отделения Европочты 152\n\n• Адрес отделения (город, улица, дом) г. Брест, ул. Московская, 342'
      el.dispatchEvent(new Event('input',{bubbles:true}))
      return document.getElementById(id+'Preview').textContent
    },id)

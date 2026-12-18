@@ -31,3 +31,16 @@ assert.throws(()=>ctx.groupOrders([{...order,id:'a',post:who+'Московска
 const combined=ctx.groupOrders([{...order,id:'a',post:who+'152'},{...order,id:'b',post:who+'Московская 342'}])
 assert.equal(combined.length,1)
 assert.equal(combined[0].due,20000)
+for(const sep of [' ',': ',' — ',' - ']){
+ for(const label of ['Адрес отделения Европочты','Адрес отделения (город, улица, дом)']){
+   const fields=['ФИО полностью'+sep+'Иванов Иван Иванович','Номер телефона'+sep+'+375 (29) 123-45-67','Номер отделения Европочты'+sep+'№152',label+sep+'Брест Московская 342']
+   const msg=fields.map(f=>'• '+f).join('\n\n')
+   const expected=who+dir[152]+'\n152'
+   assert.equal(ctx.parsePost(msg),expected)
+   assert.equal(ctx.parsePost('Для оформления отправки Европочтой пришлите, пожалуйста, данные одним сообщением:\n\n'+msg+'\n\nДоставка оплачивается при получении 🤝'),expected)
+   assert.equal(ctx.parsePost(msg.replace('№152','')),expected)
+   assert.equal(ctx.parsePost(msg.replace('Брест Московская 342','')),expected)
+   assert.equal(ctx.parsePost(msg.replace('№152','№37')),null)
+   assert.equal(ctx.parsePost(msg+'\n• Номер телефона 291234567'),null)
+ }
+}
