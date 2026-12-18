@@ -713,6 +713,7 @@ function editOrder(id) {
   trackField.value=order.trackNumber || privatePost(id).euTrack || '';
   trackField.readOnly=!!privatePost(id).euTrack && !order.trackNumber;
   document.getElementById('editOrderPost').value = privatePost(id).post || '';
+  previewPost(document.getElementById('editOrderPost'));
   document.getElementById('editOrderComment').value = order.comment || '';
   toggleEditAirTariff();
   updateEditPreview();
@@ -808,6 +809,7 @@ function updateOrderLocked() {
 }
 
 function clearOrderForm() {
+  document.getElementById('orderPostPreview').textContent='';
   ['orderProduct', 'orderTelegram', 'orderPriceYuan', 'orderWeight',
    'orderClientPrice', 'orderPrepayment', 'orderTrack', 'orderPost', 'orderComment'].forEach(id => {
     document.getElementById(id).value = '';

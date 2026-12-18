@@ -41,6 +41,15 @@ const ext=path.join(root,'chrome-helper')
  page.on('dialog',d=>{if(d.type()==='alert')console.error(d.message());return d.accept()})
  page.on('pageerror',err=>console.error(err.message))
  await page.goto('http://127.0.0.1:8765/')
+ for(const id of ['orderPost','editOrderPost']){
+   const preview=await page.evaluate(id=>{
+     const el=document.getElementById(id)
+     el.value='№152 Тестов Иван Иванович +375 (29) 123-45-67 г. Брест, ул. Московская, 342'
+     el.dispatchEvent(new Event('input',{bubbles:true}))
+     return document.getElementById(id+'Preview').textContent
+   },id)
+   assert.match(preview,/Тестов Иван Иванович.*291234567.*Московская, 342.*№152/s)
+ }
  await page.evaluate(()=>{
    const records=[0,1,2,3].map(i=>['ord_'+i,{parcel:{id:crypto.randomUUID(),ids:['ord_'+i],products:['Пример '+i],started:i===0,name:'Тестов Тест',office:'11',address:'Витебск',due:0}}])
    localStorage.setItem('underrbuy.local.shipping.v2',JSON.stringify(records))

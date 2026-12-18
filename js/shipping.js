@@ -24,7 +24,92 @@ function normalizePhone(raw) {
   const match=digits.match(/^(?:\+?375|80|0)?(\d{9})$/)
   return match?match[1]:raw
 }
-function normalizePost(el) {
+const personPattern=/^\p{L}[\p{L}’'-]*(?: \p{L}[\p{L}’'-]*){1,2}$/u
+const phonePattern=/(?<![\d+])(?:\+?375|8[ (.-]*0|0)?[ ().-]*(?:25|29|33|44|17)(?:[ ().-]*\d){7}(?!\d)/g
+const officePattern=/(?<![\p{L}\d])(?:(?:номер\s+отделения|отделение|опс|европочта|европочты)\s*:?\s*№?\s*|№\s*)0*([1-9]\d{0,5})(?![\p{L}\d/])/giu
+const officeAfter=/(?<![\d/])0*([1-9]\d{0,5})\s*(?:отделение|опс|европочта|европочты)(?!\p{L})/giu
+function parseMessage(raw){
+  if(raw.length>1500)return
+  let text=raw.replace(/[\p{Pd}\u2212]/gu,'-').replace(/[\u200b\u200e\u200f]/g,'').replace(/[^\S\n]+/g,' ')
+    .replace(/(?:номер телефона|телефон|тел\.?|фио|адрес(?: отделения)?)\s*:\s*/gi,'\n')
+  const phones=[...text.matchAll(phonePattern)]
+  if(phones.length!==1)return
+  const phone=normalizePhone(phones[0][0])
+  if(!/^\d{9}$/.test(phone))return
+  const cut=m=>text.slice(0,m.index)+'\n'+text.slice(m.index+m[0].length)
+  text=cut(phones[0])
+  text=text.replace(/европочт[ауы]?\s*:?\s*(?=№?\s*\d+\s*(?:отделение|опс))/gi,'')
+  const marked=[...text.matchAll(officePattern)]
+  const offices=marked.length?marked:[...text.matchAll(officeAfter)]
+  if(offices.length>1)return
+  let office=offices[0]?.[1]
+  if(office){
+    const token=offices[0]
+    if(/(?:дом|д\.)\s*$/i.test(text.slice(0,token.index)))return
+    text=cut(token)
+  }
+  if(/№|отделени[ея]|(?<!\p{L})опс(?!\p{L})|\+|\d{7}/iu.test(text))return
+  text=text.replace(/европочт[ауы]?/gi,'\n')
+  if(!office){
+    // A standalone line or a lone number without any address can identify an office.
+    let nums=[...text.matchAll(/^[ ]*0*([1-9]\d{0,5})[ ]*$/gm)]
+    if(!nums.length&&!/[а-яё]\s*,?\s*(?:ул\.|улица|пр-т|проспект|дом|д\.)/iu.test(text)){
+      nums=[...text.matchAll(/(?<!\S)0*([1-9]\d{0,5})(?=\s|$)/g)]
+      if((text.match(/\d+/g)||[]).length!==1)return
+    }
+    if(nums.length!==1)return
+    office=nums[0][1]
+    text=cut(nums[0])
+  }
+  const clean=s=>s.trim().replace(/^[,;:|\s-]+|[,;:|\s-]+$/g,'').replace(/\s+/g,' ')
+  const parts=text.split(/[\n,;|]+/).map(clean).filter(Boolean)
+  const street=/^(?:г\.|город |ул\.|улица |пр-т |проспект |пер\.|переулок |бульвар |дом |д\.)/i
+  const candidates=[]
+  for(const [i,s] of parts.entries()){
+    if(street.test(s))continue
+    if(personPattern.test(s))candidates.push({i,name:s,rest:''})
+    else {
+      const match=s.match(/^(.+?)\s+((?:г\.|город |ул\.|улица |пр-т |проспект |пер\.|переулок ).*)$/i)
+        ||s.match(/^(\S+ \S+ \S+(?:вич|вна|ична)) (.+)$/i)
+      if(match&&personPattern.test(match[1]))candidates.push({i,name:match[1],rest:match[2]})
+      const tail=s.match(/^(.+\d[\p{L}]?)\s+(\p{L}[\p{L}’'-]*(?: \p{L}[\p{L}’'-]*){1,2})$/u)
+      if(tail)candidates.push({i,name:tail[2],rest:tail[1]})
+    }
+  }
+  if(candidates.length!==1)return
+  const {i,name,rest}=candidates[0]
+  parts[i]=rest
+  const address=parts.filter(Boolean).join(', ')
+  if(address&&(!/\p{L}/u.test(address)||!/\d/.test(address)||!offices.length&&!raw.includes('\n')))return
+  return [name,phone,address||'Сверьте адрес в Европочте',office]
+}
+function parsePost(raw){
+  const standard=standardPost({value:raw})
+  const [name,phone,address,office,...extra]=standard.split('\n')
+  const valid=!extra.length&&personPattern.test(name)&&/^\d{9}$/.test(phone)&&address&&/^[1-9]\d{0,5}$/.test(office)
+  if(valid&&!/\d{7}|№\s*\d+|отделение\s*\d+/i.test(address))return standard
+  if(valid)return null
+  const parsed=parseMessage(raw)
+  if(parsed)return parsed.join('\n')
+  return null
+}
+function normalizePost(el){
+  const formatted=parsePost(el.value)
+  if(formatted)el.value=formatted
+  return el.value
+}
+function previewPost(el){
+  const hint=document.getElementById(el.id+'Preview')
+  if(!el.value.trim()){hint.textContent='';return}
+  const parsed=parsePost(el.value)
+  if(!parsed){
+    hint.textContent='Не удалось однозначно разобрать сообщение. Укажите ФИО, телефон, адрес и отделение отдельными строками. Перед номером отделения поставьте №.'
+    return
+  }
+  const [name,phone,address,office]=parsed.split('\n')
+  hint.textContent='Проверьте данные\nФИО · '+name+'\nТелефон · +375 '+phone+'\nАдрес · '+address+'\nОтделение · №'+office
+}
+function standardPost(el) {
   const lines = el.value.trim().split(/\r?\n/).map(x=>x.trim().replace(/\s+/g,' '))
   if(lines.length===4&&!lines[2])lines.splice(2,1)
   if(lines.length===3||lines.length===4) {
@@ -50,13 +135,15 @@ function groupOrders(rows) {
   for(const o of rows) {
     if(ids.has(o.id)||o.parcel||o.euTrack||['completed','sent_to_client'].includes(o.status)) throw Error('Повтор или уже отправлено')
     ids.add(o.id)
-    const [name,phone,address,office,...extra]=normalizePost({value:o.post||''}).split('\n')
+    const parsed=parsePost(o.post||'')
+    const [name,phone,address,office,...extra]=(parsed||standardPost({value:o.post||''})).split('\n')
     const fail=msg=>{throw Error(o.product+' — '+msg)}
-    if(extra.length||address===undefined)fail('Введите отдельными строками ФИО, телефон, адрес и номер отделения. Адрес можно пропустить.')
-    if(!/^\p{L}[\p{L}’-]*(?: [\p{L}’-]+){1,2}$/u.test(name))fail('В первой строке укажите фамилию и имя, при наличии — отчество.')
+    if(extra.length||address===undefined)fail('Не удалось разобрать сообщение. Укажите номер отделения с № и проверьте ФИО и телефон. Можно ввести поля отдельными строками.')
+    if(!personPattern.test(name))fail('В первой строке укажите фамилию и имя, при наличии — отчество.')
     if(!/^\d{9}$/.test(phone))fail('Во второй строке укажите телефон из 9 цифр или номер с +375.')
     if(!address)fail('Укажите адрес отделения или удалите пустую строку перед номером.')
     if(!/^[1-9]\d{0,5}$/.test(office))fail('В последней строке укажите одно отделение, например «152», «ОПС №152» или «152 отделение».')
+    if(!parsed)fail('Неоднозначные данные. Проверьте телефон и номер отделения.')
     if(office==='554')fail('Отделение получателя совпадает с отделением отправителя №554.')
     if(o.currency!=='BYN')fail('Для оформления нужна цена в BYN.')
     if(!(o.clientPrice>0))fail('Укажите цену для клиента больше нуля.')

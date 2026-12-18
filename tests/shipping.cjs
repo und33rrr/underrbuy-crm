@@ -42,3 +42,42 @@ for(const number of ['+375 (29) 123-45-67','375291234567','8 (029) 123–45–67
 for(const bad of ['+375 (29) 123-45-6','+380291234567','291234567 331234567','29abc1234567','+291234567'])
   assert.throws(()=>ctx.groupOrders([{...rows[0],post:rows[0].post.replace('000000000',bad)}]),/телефон/)
 console.log('Телефоны и шаблоны с адресом и без него проверены')
+const full='Иванов Иван Иванович',tel='+375 (29) 123-45-67',addr='г. Брест, ул. Московская, 342',ops='отделение №152'
+function permutations(xs){
+  if(!xs.length)return [[]]
+  return xs.flatMap((x,i)=>permutations(xs.filter((_,j)=>i!==j)).map(rest=>[x,...rest]))
+}
+for(const fields of permutations([full,tel,addr,ops])){
+  for(const joiner of ['\n',', ',' ','; ']){
+    const raw=fields.join(joiner)
+    const result=ctx.parsePost(raw)
+    assert.equal(result,[full,'291234567',addr,'152'].join('\n'),raw)
+    assert.equal(ctx.parsePost(result),result)
+  }
+}
+for(const raw of [
+ 'Телефон: '+tel+' Адрес отделения: '+addr+' ФИО: '+full+' Номер отделения: 152',
+ '152 отделение '+tel+' '+full+' '+addr,
+ 'Европочта №152, '+full+', '+addr+', '+tel,
+ full+' '+tel+' №152',
+ '152\n'+tel+'\n'+full,
+ tel+' '+full+' 152',
+ 'ул. Московская, 342 '+full+' '+tel+' №152',
+ full+' Брест, ул. Московская, 342 '+tel+' №152'
+]){
+ const parsed=ctx.parsePost(raw)
+ assert.ok(parsed,raw)
+ const [parcel]=ctx.groupOrders([{...rows[0],post:raw}])
+ assert.equal(parcel.office,'152')
+ assert.equal(parcel.name,full)
+ assert.equal(parcel.phone,'291234567')
+}
+for(const raw of [
+ full+' '+tel+' '+addr,full+' '+tel+' Московская 342',
+ full+' '+tel+' '+addr+' №152 №153',full+' '+tel+' '+tel+' №152',
+ full+' '+tel+' '+addr+' 152',full+' +375 (29) 123-45-6 №152',
+ full+' '+tel+' №152/153',full+' '+tel+' №152, Петров Пётр Петрович'
+])assert.throws(()=>ctx.groupOrders([{...rows[0],post:raw}]),raw)
+assert.equal(ctx.parsePost(full+' '+tel+' Европочта 152 отделение').split('\n')[3],'152')
+assert.equal(ctx.parsePost(full+' '+tel+' ул. Ленина дом №342'),null)
+console.log('96 перестановок, свободный формат и неоднозначные сообщения проверены')
