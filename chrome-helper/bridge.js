@@ -210,3 +210,36 @@ chrome.runtime.onMessage.addListener((m,s)=>{
 })
 window.addEventListener('focus',receipts)
 receipts()
+
+// One active CDEK form per profile. Never submit the carrier's form.
+document.documentElement.dataset.cdekHelper='1'
+window.dispatchEvent(new Event('cdek-connected'))
+document.addEventListener('click',async e=>{
+  const button=e.target.closest?.('#cdekReview button[data-cdek-inputs]')
+  if(!button||!e.isTrusted||button.disabled)return
+  try{
+    const g=JSON.parse(button.dataset.cdekPreview)
+    if(!confirm('СДЭК · MIN42 → '+g.address+' · '+g.name+' '+g.phone+'\nСтандарт, без выбора упаковки и размеров. Открыть форму? Сверьте оплату в СДЭК.'))return
+    const id=crypto.randomUUID()
+    await edit(records=>{
+      if([...records.values()].some(r=>r.cdekJob&&!r.cdekJob.track))throw Error('Сначала сверьте открытую отправку СДЭК')
+      if(JSON.stringify(g.ids.map(k=>records.get(k)?.cdekText))!==button.dataset.cdekInputs)throw Error('Данные изменились, обновите страницу')
+      for(const key of g.ids){
+        const r=records.get(key)
+        if(!r?.cdekText||r.parcel||r.euTrack||r.cdekJob)throw Error('Обновите список')
+        r.cdekJob={...g,id}
+      }
+    })
+    if(!await chrome.runtime.sendMessage({action:'cdekOpen',id,data:g}))throw Error('Проверьте расширение и историю СДЭК.')
+  }catch(err){alert(err.message)}
+})
+chrome.runtime.onMessage.addListener((m,s,reply)=>{
+  if(s.id!==chrome.runtime.id||m.action!=='cdekResult'||!/^\d{8,20}$/.test(m.number))return
+  edit(records=>{
+    for(const r of records.values()){
+      const job=r.cdekJob
+      if(job?.id===m.id&&!job.track&&!job.number)job.number=m.number
+    }
+  }).then(()=>reply(true))
+  return true
+})

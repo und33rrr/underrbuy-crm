@@ -9,13 +9,14 @@ window.addEventListener('underrbuy-refresh',()=>renderOrders())
 function storeAddress(id,field){
   const records=readPost(), record=records.get(id)||{}
   if(record.parcel&&!record.euTrack) throw Error('Посылка в очереди')
+  record.cdekText=document.getElementById(field.replace(/Post$/, "Cdek")).value.trim()
   record.post=normalizePost(document.getElementById(field))
   records.set(id,record)
   writePost(records)
 }
 function localRows(){
   const records=readPost()
-  return state.orders.map(({post,parcel,euTrack,...o})=>({...o,...records.get(o.id)}))
+  return state.orders.map(({post,parcel,euTrack,cdekJob,cdekText,...o})=>({...o,...records.get(o.id)}))
 }
 window.addEventListener('storage',e=>{if(e.key===postKey) renderOrders()})
 const selectionKey='underrbuy.shipping.selection.v1'
@@ -249,7 +250,7 @@ function cents(n) {
 function groupOrders(rows) {
   const ids=new Set(), groups=new Map(), seen=new Map()
   for(const o of rows) {
-    if(ids.has(o.id)||o.parcel||o.euTrack||['completed','sent_to_client'].includes(o.status)) throw Error('Повтор или уже отправлено')
+    if(ids.has(o.id)||o.cdekJob||o.parcel||o.euTrack||['completed','sent_to_client'].includes(o.status)) throw Error('Повтор или уже отправлено')
     ids.add(o.id)
     const {value:parsed,error}=lookupPost(o.post||'')
     if(error)throw Error(o.product+' — '+error)
@@ -280,11 +281,12 @@ function groupOrders(rows) {
 }
 function postControls(o) {
   o={id:o.id,...privatePost(o.id)}
+  if(o.cdekJob)return o.cdekJob.track?'<button class="btn" onclick="navigator.clipboard.writeText(this.innerText)">'+esc(o.cdekJob.track)+'</button> · СДЭК':'СДЭК · сверить заказ'
   if(o.euTrack) return '<button class="btn" onclick="navigator.clipboard.writeText(this.innerText)"> '+esc(o.euTrack)+'</button>'
   if(o.parcel) return o.parcel.started?'Европочта · нужна сверка':'Европочта · подготовлено'
   if(!/^ord_\w+$/.test(o.id)) return ''
   return `<label><input type="checkbox" ${chosen.has(o.id)?'checked':''} onchange="selectCarrier('${o.id}','ep',this.checked)"> Европочта</label>
-    <label title="Только отметка, без оформления"><input type="checkbox" ${cdekChosen.has(o.id)?'checked':''} onchange="selectCarrier('${o.id}','cdek',this.checked)"> СДЭК</label>
+    <label title="Предпросмотр СДЭК"><input type="checkbox" ${cdekChosen.has(o.id)?'checked':''} onchange="selectCarrier('${o.id}','cdek',this.checked)"> СДЭК</label>
     <details><summary style="cursor:pointer">Уже оформлено</summary>
     <input class="input" placeholder="Трек Европочты" id="existing-${o.id}" maxlength="26">
     <button class="btn" onclick="attachExisting('${o.id}')">Сохранить трек без заявки</button></details>`
@@ -294,7 +296,7 @@ function attachExisting(id){
   if(!/^BY\d{6,24}$/.test(track))return alert('Введите номер Европочты BY и цифры')
   return changePost(rows=>{
     const o=rows.find(x=>x.id===id)
-    if(!o||o.parcel||o.euTrack||[...readPost().values()].some(r=>r.euTrack?.toUpperCase()===track))
+    if(!o||o.cdekJob||o.parcel||o.euTrack||[...readPost().values()].some(r=>r.euTrack?.toUpperCase()===track))
       throw Error('Заказ уже связан с посылкой или трек занят')
     o.parcel={id:crypto.randomUUID(),ids:[id],products:[o.product],status:'created',matchedBy:'manual'}
     o.euTrack=track
@@ -311,7 +313,7 @@ function refreshPost(filtered) {
   const records=readPost()
   let changed=false
   for(const set of [chosen,cdekChosen])for(const id of set){
-    if(records.get(id)?.parcel||records.get(id)?.euTrack){set.delete(id);changed=true}
+    if(records.get(id)?.cdekJob||records.get(id)?.parcel||records.get(id)?.euTrack){set.delete(id);changed=true}
   }
   if(changed)saveSelection()
   visibleOrders=new Set(filtered.map(o=>o.id))
@@ -320,7 +322,8 @@ function refreshPost(filtered) {
   const btn=document.getElementById('prepareSelected')
   btn.disabled=!count
   btn.textContent='Оформить выбранные · Европочта ('+count+')'
-  document.getElementById('selectionInfo').textContent='В текущем списке · СДЭК '+cdek+' (только отметка)'
+  document.getElementById('selectionInfo').textContent='В текущем списке · СДЭК '+cdek+' (предпросмотр)'
+  renderCdek(filtered)
   document.getElementById('parcels').innerHTML=pending(localRows()).map((p,i)=>
     `<div class="card">${esc(p.products.join(', ')+' · '+p.ids.map(id=>handles.get(id)).filter(Boolean).join(', '))}<br>${esc([p.name,p.phone,p.address,'ОПС №'+p.office].join(' · '))}<br>
     Минск №554 → №${esc(p.office)} · 1 кг · 11×11×11 см · оплата по настройке сайта, в отделении попросите оплату получателем · ${amount(p)}<br>
@@ -334,7 +337,7 @@ async function changePost(fn) {
       const rows=localRows(), records=readPost()
       fn(rows)
       for(const {id,post,parcel,euTrack} of rows) {
-        if(post||parcel||euTrack||records.has(id)) records.set(id,{post,parcel,euTrack})
+        if(post||parcel||euTrack||records.has(id)) records.set(id,{...records.get(id),post,parcel,euTrack})
       }
       writePost(records)
       renderOrders()

@@ -188,7 +188,7 @@
       </div>
 
       <button class="btn" id="prepareSelected" onclick="prepare()">Оформить выбранные</button> <small id="selectionInfo"></small>
-      <p>Адреса, треки Европочты и защита от повторов действуют только в этом профиле браузера. Не очищайте данные сайта.</p><section id="parcels"></section><div id="ordersList"></div>
+      <p>Адреса, треки Европочты и защита от повторов действуют только в этом профиле браузера. Не очищайте данные сайта.</p><section id="cdekReview"></section><section id="parcels"></section><div id="ordersList"></div>
     </div>
 
     <!-- Reviews -->
@@ -366,6 +366,9 @@
 
       <div class="form-group"><label>Данные для отправки Европочтой · только в этом браузере</label>
         <textarea class="input" style="height:112px" rows="4" id="orderPost" oninput="previewPost(this)" placeholder="Вставьте сообщение клиента целиком. Укажите № отделения или адрес с номером дома."></textarea><div id="orderPostPreview" aria-live="polite" style="white-space:pre-line;font-size:13px;line-height:1.5;overflow-wrap:anywhere"></div></div>
+      <div class="form-group"><label for="orderCdek">СДЭК · только в этом браузере</label>
+      <textarea class="input" style="height:112px" id="orderCdek" oninput="previewCdek(this)" placeholder="ФИО&#10;Телефон с кодом страны (+…)&#10;Страна, город, улица и дом ПВЗ"></textarea>
+      <small id="orderCdekPreview" aria-live="polite"></small></div>
       <div class="form-group">
         <label>Комментарий</label>
         <input type="text" class="input" id="orderComment">
@@ -548,6 +551,9 @@
       </div>
       <div class="form-group"><label>Данные для отправки Европочтой · только в этом браузере</label>
         <textarea class="input" style="height:112px" rows="4" id="editOrderPost" oninput="previewPost(this)" placeholder="Вставьте сообщение клиента целиком. Укажите № отделения или адрес с номером дома."></textarea><div id="editOrderPostPreview" aria-live="polite" style="white-space:pre-line;font-size:13px;line-height:1.5;overflow-wrap:anywhere"></div></div>
+      <div class="form-group"><label for="editOrderCdek">СДЭК · только в этом браузере</label>
+      <textarea class="input" style="height:112px" id="editOrderCdek" oninput="previewCdek(this)" placeholder="ФИО&#10;Телефон с кодом страны (+…)&#10;Страна, город, улица и дом ПВЗ"></textarea>
+      <small id="editOrderCdekPreview" aria-live="polite"></small></div>
       <div class="form-group">
         <label>Комментарий</label>
         <input type="text" class="input" id="editOrderComment">
@@ -587,6 +593,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="js/config.js"></script>
-  <script src="js/offices.js?v=ep8"></script><script src="js/shipping.js?v=ep10"></script><script src="js/app.js?v=ep10"></script>
+  <script src="js/offices.js?v=ep8"></script><script src="js/shipping.js?v=ep11"></script><script src="js/cdek.js"></script><script src="js/app.js?v=ep11"></script>
 </body>
 </html>

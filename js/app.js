@@ -439,7 +439,7 @@ function renderOrders() {
     filtered = filtered.filter(o =>
       (o.product || '').toLowerCase().includes(search) ||
       (o.telegram || '').toLowerCase().includes(search) ||
-      [o.trackNumber, privatePost(o.id).euTrack].some(t => (t || '').toLowerCase().includes(search))
+      [o.trackNumber, privatePost(o.id).euTrack,privatePost(o.id).cdekJob?.track,privatePost(o.id).cdekJob?.number].some(t => (t || '').toLowerCase().includes(search))
     );
   }
   if (status==='selected_ep'||status==='selected_cdek') {
@@ -662,7 +662,7 @@ function saveOrderLocked() {
   if (!order.product) return alert('Укажите товар');
 
   try {
-    if (document.getElementById('orderPost').value.trim()) storeAddress(order.id,'orderPost');
+    if (document.getElementById('orderCdek').value.trim()||document.getElementById('orderPost').value.trim()) storeAddress(order.id,'orderPost');
   } catch (error) {
     alert('Не удалось сохранить данные Европочты в браузере. Заказ не создан. Проверьте доступность хранилища и повторите.');
     console.error(error);
@@ -680,7 +680,7 @@ function deleteOrder(...args) {
   return navigator.locks.request(postKey,()=>deleteOrderLocked(...args))
 }
 function deleteOrderLocked(id) {
-  if(privatePost(id).parcel) return alert("Заказ связан с посылкой");
+  if(privatePost(id).cdekJob||privatePost(id).parcel) return alert("Заказ связан с посылкой");
   if (!confirm('Удалить заказ?')) return;
   state.orders = state.orders.filter(o => o.id !== id);
   saveLocal();
@@ -718,6 +718,8 @@ function editOrder(id) {
   trackField.readOnly=!!privatePost(id).euTrack && !order.trackNumber;
   document.getElementById('editOrderPost').value = privatePost(id).post || '';
   previewPost(document.getElementById('editOrderPost'));
+  document.getElementById('editOrderCdek').value=privatePost(id).cdekText||'';
+  previewCdek(document.getElementById('editOrderCdek'));
   document.getElementById('editOrderComment').value = order.comment || '';
   toggleEditAirTariff();
   updateEditPreview();
@@ -774,7 +776,7 @@ function updateOrderLocked() {
   const order = state.orders.find(o => o.id === id);
   if (!order) return;
 
-  if(privatePost(id).parcel&&!privatePost(id).euTrack) return alert("Сначала завершите оформление или уберите черновик");
+  if((privatePost(id).cdekJob&&!privatePost(id).cdekJob.track)||privatePost(id).parcel&&!privatePost(id).euTrack) return alert("Сначала завершите оформление или уберите черновик");
   if(!document.getElementById('editOrderProduct').value.trim()) return alert('Укажите товар');
   storeAddress(id,'editOrderPost');
   const previous = JSON.stringify(order);
@@ -814,6 +816,8 @@ function updateOrderLocked() {
 
 function clearOrderForm() {
   document.getElementById('orderPostPreview').textContent='';
+  document.getElementById('orderCdek').value='';
+  previewCdek(document.getElementById('orderCdek'));
   ['orderProduct', 'orderTelegram', 'orderPriceYuan', 'orderWeight',
    'orderClientPrice', 'orderPrepayment', 'orderTrack', 'orderPost', 'orderComment'].forEach(id => {
     document.getElementById(id).value = '';

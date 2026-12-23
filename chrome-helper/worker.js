@@ -1,4 +1,4 @@
-importScripts('queue-worker.js')
+importScripts('queue-worker.js','cdek-worker.js')
 const session=chrome.storage.session
 async function stopTask(id,login=false){
   const key='tab'+id
@@ -15,6 +15,7 @@ chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
   if(sender.frameId!==0)return
   const key='tab'+sender.tab.id
   async function handle(){
+    if(msg.action?.startsWith('cdek'))return cdekMessage(msg,sender,url,key)
     if(url.origin==='https://evropochta.by'&&url.pathname==='/login/'&&msg.version===1&&msg.action==='loginRequired'){
       await stopTask(sender.tab.id,true)
       return true
