@@ -45,9 +45,24 @@ function cdekGroups(rows){
     destinations.set(d.phone,key)
     const p=groups.get(key)||{...d,ids:[],products:[],balances:{}}
     if(!['BYN','RUB'].includes(o.currency)||!(o.clientPrice>0))throw Error('Проверьте цену и валюту — '+o.product)
+    const opts=o.cdekOptions||{}
+    if(!opts.point||!opts.box)p.incomplete=true
+    if(opts.point){
+      if(d.code&&d.code.toUpperCase()!==opts.point.code)throw Error('Код ПВЗ клиента не совпадает с выбранным пунктом')
+      if(p.point&&p.point.code!==opts.point.code)throw Error('Для одного получателя выбраны разные ПВЗ')
+      p.point=opts.point
+      p.code=opts.point.code
+    }
+    if(opts.box){
+      if(p.box&&p.box!==opts.box)throw Error('Выберите один размер коробки для объединённой посылки')
+      p.box=opts.box
+    }
+    p.goods=(p.goods||[]).concat(parseGoods(opts.goods,opts.rate))
+    if(!opts.goods?.trim())p.missingGoods=true
     p.ids.push(o.id)
     p.products.push(o.product)
     p.balances[o.currency]=(p.balances[o.currency]||0)+Math.max(0,cents(o.clientPrice)-cents(o.prepayment))
+    if(p.goods.reduce((s,x)=>s+Math.round(x.weight*1000)*x.count,0)>boxWeights[p.box]*1000)throw Error('Вес товаров превышает лимит коробки')
     groups.set(key,p)
   }
   return [...groups.values()]
@@ -75,12 +90,13 @@ function renderCdek(filtered){
       card.className='card'
       card.style.whiteSpace='pre-line'
       const balance=Object.entries(g.balances).map(([k,v])=>(v/100).toFixed(2)+' '+k).join(' + ')
-      card.textContent='СДЭК · Предпросмотр · '+g.products.join(', ')+'\n'+cdekSummary(g)+'\nОстаток по заказам · '+balance+' · MIN42 · Стандарт · без выбора коробки и размеров · сверьте цену в СДЭК'
-      if(!pendingJobs.size){
+      card.textContent='СДЭК · Предпросмотр · '+g.products.join(', ')+'\n'+cdekSummary(g)+'\nОстаток по заказам · '+balance+' · MIN42 · Стандарт · оплачивает получатель (+20%) · '+(g.box||'выберите коробку')+'\n'+(g.point?.label||'Проверьте ПВЗ в карточке')+'\n'+(g.missingGoods?'При запросе таможни заполните состав вручную':'Сумма вложений · '+goodsTotal(g.goods)+' Br')
+      if(g.incomplete)card.append(' · Откройте «Редактировать», подтвердите ПВЗ и коробку для каждого товара.')
+      if(!pendingJobs.size&&!g.incomplete){
         const button=cdekButton(card,'Открыть СДЭК · Минск MIN42',()=>{})
-        button.dataset.cdekInputs=JSON.stringify(g.ids.map(id=>records.get(id).cdekText))
+        button.dataset.cdekInputs=JSON.stringify(g.ids.map(id=>[records.get(id).cdekText,records.get(id).cdekOptions]))
         button.dataset.cdekPreview=JSON.stringify(g)
-        button.disabled=!document.documentElement.hasAttribute('data-cdek-helper')
+        button.disabled=document.documentElement.dataset.cdekHelper!=='2'
         if(button.disabled)card.append(' · Обновите помощник Chrome')
       }
       area.append(card)
@@ -121,3 +137,97 @@ async function finishCdek(job,reset=false){
   }catch(e){alert(e.message)}
 }
 window.addEventListener('cdek-connected',()=>renderOrders())
+
+const boxWeights={XS:0.5,S:2,M:5,L:12,XL:18,XXL:35}
+function cdekControls(prefix){
+  const field=document.getElementById(prefix)
+  field.insertAdjacentHTML('afterend',
+    '<button type="button" class="btn" data-cdek-search="'+prefix+'">Найти ПВЗ в СДЭК</button>'+
+    '<div aria-live="polite" id="'+prefix+'Options"></div>'+
+    '<label>Коробка СДЭК<select class="select" id="'+prefix+'Box"><option value="">Выберите размер</option>'+
+    Object.entries(boxWeights).map(([size,max],i)=>'<option value="'+size+'">'+size+' · '+['17×12×9','23×19×10','33×25×15','31×25×38','60×35×30','80×40×40'][i]+' см · до '+max+' кг</option>').join('')+'</select></label>'+
+    '<details><summary>Товары для таможни</summary>По строке на товар · название | штук | кг за штуку | цена за штуку в Br (или RUB при заполненном курсе)'+
+    '<label>При ценах в RUB укажите проверенный курс в Br за 100 ₽. Для Br оставьте пустым<input class="input" inputmode="decimal" id="'+prefix+'Rate"></label>'+
+    '<textarea class="input" rows="3" style="height:90px" id="'+prefix+'Goods" placeholder="Куртка | 1 | 1 | 200"></textarea>'+
+    '<button type="button" class="btn" id="'+prefix+'Suggest">Предложить названия</button><small id="'+prefix+'Total"></small></details>')
+  field.addEventListener('input',()=>{delete field.dataset.point;document.getElementById(prefix+'Options').replaceChildren();delete document.getElementById(prefix+'Options').dataset.token})
+  const goods=document.getElementById(prefix+'Goods')
+  const rate=document.getElementById(prefix+'Rate')
+  rate.oninput=goods.oninput=()=>{
+    const hint=document.getElementById(prefix+'Total')
+    try{hint.textContent=goods.value.trim()?'Общая ценность · '+goodsTotal(parseGoods(goods.value,rate.value))+' Br':''}
+    catch(e){hint.textContent=e.message}
+  }
+  document.getElementById(prefix+'Suggest').onclick=()=>{
+    if(goods.value.trim())return
+    const get=k=>document.getElementById(prefix.replace('Cdek',k)).value
+    const items=get('Product').split(/\s*\+\s*/).filter(Boolean)
+    const price=get('ClientPrice'),currency=get('Currency')
+    if(currency==='RUB'&&!rate.value)return alert('Укажите курс за 100 ₽ или заполните позиции вручную в Br.')
+    if(currency==='BYN'&&rate.value)return alert('Для цены заказа в Br очистите курс.')
+    const actual=items.length===1&&Number(price)>0&&confirm('Фактическая стоимость товара '+price+' '+currency+'?')
+    goods.value=items.map(s=>{
+      const name=/казак|ботин|кроссов|туфл|сапог/i.test(s)?'Обувь':/куртк/i.test(s)?'Куртка':s.trim()
+      return name+' | 1 |  | '+(actual?price:'')
+    }).join('\n')
+    goods.oninput()
+  }
+}
+function parseGoods(text,rate=''){
+  if(!text?.trim())return []
+  if(rate&&(!/^\d+([.,]\d{1,6})?$/.test(rate)||!(Number(rate.replace(',','.'))>0)))throw Error('Проверьте курс за 100 ₽')
+  return text.trim().split(/\r?\n/).map(line=>{
+    const f=line.split('|').map(v=>v.trim())
+    const [name,n,w,p]=f
+    if(f.length!==4||!name||!/^[1-9]\d{0,3}$/.test(n)||!/^\d+([.,]\d{1,3})?$/.test(w)||!/^\d+([.,]\d{1,2})?$/.test(p))throw Error('Проверьте название, количество, фактический вес и стоимость каждого товара')
+    const weight=Number(w.replace(',','.')),amount=Number(p.replace(',','.'))
+    const price=rate?Math.round(amount*Number(rate.replace(',','.')))/100:amount
+    if(!(weight>0&&weight<=35&&price>0&&price<1e8))throw Error('Проверьте вес и стоимость')
+    return {name,count:Number(n),weight,price}
+  })
+}
+function goodsTotal(goods){return (goods.reduce((s,x)=>s+cents(x.price)*x.count,0)/100).toFixed(2)}
+function readCdekOptions(prefix){
+  const field=document.getElementById(prefix)
+  return {rate:document.getElementById(prefix+'Rate').value.trim(),point:JSON.parse(field.dataset.point||'null'),box:document.getElementById(prefix+'Box').value,goods:document.getElementById(prefix+'Goods').value}
+}
+function restoreCdekOptions(prefix,options={}){
+  const field=document.getElementById(prefix)
+  delete field.dataset.point
+  delete document.getElementById(prefix+'Options').dataset.token
+  if(options.point)field.dataset.point=JSON.stringify(options.point)
+  document.getElementById(prefix+'Box').value=options.box||''
+  const goods=document.getElementById(prefix+'Goods')
+  document.getElementById(prefix+'Rate').value=options.rate||''
+  goods.value=options.goods||''
+  goods.oninput()
+  document.getElementById(prefix+'Options').textContent=options.point?.label||''
+}
+if(typeof document!=='undefined'){
+  for(const id of ['orderCdek','editOrderCdek'])cdekControls(id)
+  document.addEventListener('click',e=>{
+    const id=e.target.dataset.cdekSearch
+    if(!id)return
+    const field=document.getElementById(id),out=document.getElementById(id+'Options')
+    try{
+      const data=parseCdek(field.value)
+      if(document.documentElement.dataset.cdekHelper!=='2')throw Error('Перезагрузите расширение версии 1.2.0')
+      const query=[data.country,data.city,data.address].filter(Boolean).join(', ')
+      const token=crypto.randomUUID()
+      out.dataset.token=token
+      delete field.dataset.point
+      out.textContent='Поиск в кабинете СДЭК…'
+      window.dispatchEvent(new CustomEvent('cdek-search',{detail:JSON.stringify({id,token,query})}))
+    }catch(err){out.textContent=err.message}
+  })
+  window.addEventListener('cdek-found',e=>{
+    const {id,token,points,error}=JSON.parse(e.detail)
+    const field=document.getElementById(id),out=document.getElementById(id+'Options')
+    if(!out||out.dataset.token!==token)return
+    out.textContent=error||'Подтвердите ПВЗ по адресу клиента'
+    for(const point of points||[])cdekButton(out,point.label,()=>{
+      field.dataset.point=JSON.stringify(point)
+      out.textContent='Выбран · '+point.label
+    })
+  })
+}

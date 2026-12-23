@@ -212,34 +212,82 @@ window.addEventListener('focus',receipts)
 receipts()
 
 // One active CDEK form per profile. Never submit the carrier's form.
-document.documentElement.dataset.cdekHelper='1'
+const senderChoice=document.createElement('select')
+senderChoice.className='select'
+senderChoice.setAttribute('aria-label','Отправитель СДЭК')
+const senderLabel=document.createElement('label')
+senderLabel.textContent='Отправитель СДЭК · для следующей посылки '
+senderLabel.append(senderChoice)
+const review=document.getElementById('cdekReview')
+if(review){
+  review.before(senderLabel)
+  const showSender=()=>{senderLabel.hidden=!review.querySelector('button[data-cdek-inputs]')}
+  new MutationObserver(showSender).observe(review,{childList:true})
+  showSender()
+  chrome.runtime.sendMessage({action:'cdekSender'}).then(label=>{
+    if(label)senderChoice.add(new Option(label,'saved'))
+    senderChoice.add(new Option('Из личного кабинета','profile'))
+    senderChoice.selectedIndex=0
+  })
+}
+document.documentElement.dataset.cdekHelper='2'
 window.dispatchEvent(new Event('cdek-connected'))
 document.addEventListener('click',async e=>{
   const button=e.target.closest?.('#cdekReview button[data-cdek-inputs]')
   if(!button||!e.isTrusted||button.disabled)return
   try{
     const g=JSON.parse(button.dataset.cdekPreview)
-    if(!confirm('СДЭК · MIN42 → '+g.address+' · '+g.name+' '+g.phone+'\nСтандарт, без выбора упаковки и размеров. Открыть форму? Сверьте оплату в СДЭК.'))return
+    if(!g.point||!g.box)throw Error('Обновите CRM и выберите коробку и пункт СДЭК')
+    const mode=senderChoice.value
+    if(!mode)throw Error('Дождитесь загрузки отправителя')
+    if(!confirm('Отправитель · '+senderChoice.selectedOptions[0].text+'\nСДЭК · MIN42 → '+g.address+' · '+g.name+' '+g.phone+'\n'+g.point.label+' · коробка '+g.box+' · Стандарт · платит получатель (+20%). Открыть форму? Сверьте оплату в СДЭК.'))return
     const id=crypto.randomUUID()
     await edit(records=>{
       if([...records.values()].some(r=>r.cdekJob&&!r.cdekJob.track))throw Error('Сначала сверьте открытую отправку СДЭК')
-      if(JSON.stringify(g.ids.map(k=>records.get(k)?.cdekText))!==button.dataset.cdekInputs)throw Error('Данные изменились, обновите страницу')
+      if(JSON.stringify(g.ids.map(k=>[records.get(k)?.cdekText,records.get(k)?.cdekOptions]))!==button.dataset.cdekInputs)throw Error('Данные изменились, обновите страницу')
       for(const key of g.ids){
         const r=records.get(key)
         if(!r?.cdekText||r.parcel||r.euTrack||r.cdekJob)throw Error('Обновите список')
         r.cdekJob={...g,id}
       }
     })
-    if(!await chrome.runtime.sendMessage({action:'cdekOpen',id,data:g}))throw Error('Проверьте расширение и историю СДЭК.')
+    if(!await chrome.runtime.sendMessage({action:'cdekOpen',id,data:g,mode}))throw Error('Проверьте расширение и историю СДЭК.')
+    senderChoice.selectedIndex=0
   }catch(err){alert(err.message)}
 })
 chrome.runtime.onMessage.addListener((m,s,reply)=>{
   if(s.id!==chrome.runtime.id||m.action!=='cdekResult'||!/^\d{8,20}$/.test(m.number))return
   edit(records=>{
+    let saved=false
+    const duplicate=[...records.values()].some(r=>r.cdekJob?.id!==m.id&&r.cdekJob?.track===m.track)
     for(const r of records.values()){
       const job=r.cdekJob
-      if(job?.id===m.id&&!job.track&&!job.number)job.number=m.number
+      if(job?.id!==m.id||job.track||job.number&&job.number!==m.number)continue
+      job.number=m.number
+      if(!duplicate&&/^\d{8,20}$/.test(m.track))job.track=m.track
+      saved=!m.track||job.track===m.track
     }
-  }).then(()=>reply(true))
+    return saved
+  }).then(reply,()=>reply(false))
   return true
+})
+const pointQueries=new Map()
+window.addEventListener('cdek-search',async e=>{
+  const {id,token,query}=JSON.parse(e.detail)
+  if(!['orderCdek','editOrderCdek'].includes(id)||pointQueries.size>3)return
+  const finish=(points=[],error='')=>{
+    if(!pointQueries.delete(token))return
+    window.dispatchEvent(new CustomEvent('cdek-found',{detail:JSON.stringify({id,token,points,error})}))
+  }
+  pointQueries.set(token,finish)
+  setTimeout(()=>finish([],'Нет ответа. Войдите в СДЭК и повторите поиск.'),35000)
+  try{
+    if(!await chrome.runtime.sendMessage({action:'cdekSearch',query,token}))finish([],'Проверьте адрес')
+  }catch{finish([],'Обновите помощник')}
+})
+chrome.runtime.onMessage.addListener((m,s,reply)=>{
+  if(s.id===chrome.runtime.id&&m.action==='cdekPoints'){
+    pointQueries.get(m.token)?.(m.points,m.error)
+    reply(true)
+  }
 })

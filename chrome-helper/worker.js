@@ -12,7 +12,7 @@ async function stopTask(id,login=false){
 chrome.tabs.onRemoved.addListener(id=>stopTask(id))
 chrome.runtime.onMessage.addListener((msg,sender,reply)=>{
   const url=new URL(sender.url)
-  if(sender.frameId!==0)return
+  if(sender.frameId!==0&&!(msg.action==='cdekGoods'&&url.origin==='https://international-order-fields.cdek.ru'&&url.pathname.startsWith('/modal/')))return
   const key='tab'+sender.tab.id
   async function handle(){
     if(msg.action?.startsWith('cdek'))return cdekMessage(msg,sender,url,key)

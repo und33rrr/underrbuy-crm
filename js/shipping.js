@@ -9,6 +9,7 @@ window.addEventListener('underrbuy-refresh',()=>renderOrders())
 function storeAddress(id,field){
   const records=readPost(), record=records.get(id)||{}
   if(record.parcel&&!record.euTrack) throw Error('Посылка в очереди')
+  record.cdekOptions=readCdekOptions(field.replace(/Post$/, 'Cdek'))
   record.cdekText=document.getElementById(field.replace(/Post$/, "Cdek")).value.trim()
   record.post=normalizePost(document.getElementById(field))
   records.set(id,record)
@@ -16,7 +17,7 @@ function storeAddress(id,field){
 }
 function localRows(){
   const records=readPost()
-  return state.orders.map(({post,parcel,euTrack,cdekJob,cdekText,...o})=>({...o,...records.get(o.id)}))
+  return state.orders.map(({post,parcel,euTrack,cdekJob,cdekText,cdekOptions,...o})=>({...o,...records.get(o.id)}))
 }
 window.addEventListener('storage',e=>{if(e.key===postKey) renderOrders()})
 const selectionKey='underrbuy.shipping.selection.v1'

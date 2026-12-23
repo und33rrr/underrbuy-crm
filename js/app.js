@@ -719,6 +719,7 @@ function editOrder(id) {
   document.getElementById('editOrderPost').value = privatePost(id).post || '';
   previewPost(document.getElementById('editOrderPost'));
   document.getElementById('editOrderCdek').value=privatePost(id).cdekText||'';
+  restoreCdekOptions('editOrderCdek',privatePost(id).cdekOptions);
   previewCdek(document.getElementById('editOrderCdek'));
   document.getElementById('editOrderComment').value = order.comment || '';
   toggleEditAirTariff();
@@ -816,6 +817,7 @@ function updateOrderLocked() {
 
 function clearOrderForm() {
   document.getElementById('orderPostPreview').textContent='';
+  restoreCdekOptions('orderCdek');
   document.getElementById('orderCdek').value='';
   previewCdek(document.getElementById('orderCdek'));
   ['orderProduct', 'orderTelegram', 'orderPriceYuan', 'orderWeight',

@@ -1,12 +1,34 @@
 ;(async()=>{
  const send=action=>chrome.runtime.sendMessage({action})
  const d=await send('cdekRead')
- if(!d)return
+ if(!d&&!await send('cdekReceipt'))return
  const panel=document.createElement('aside')
  panel.style='position:fixed;bottom:12px;right:12px;z-index:2147483647;width:300px;background:white;color:#222;padding:16px;box-shadow:0 2px 18px #0003;font:14px system-ui;white-space:pre-line'
  document.body.append(panel)
  const info=document.createElement('div')
  panel.append(info)
+ function receipt(){
+   let sent='',busy=false
+   const timer=setInterval(async()=>{
+     const number=location.pathname.match(/^\/lkfl\/order\/(\d{8,20})\/?$/)?.[1]
+     if(!number||busy)return
+     const text=document.body.innerText
+     if(!text.includes(number)||/черновик|отмен[её]н/i.test(text))return
+     const matches=[...text.matchAll(/(?:номер накладной|накладная|трек[- ]номер|номер для отслеживания)\s*[:№–-]?\s*(\d{8,20})\b/gi)]
+     const track=matches.length===1?matches[0][1]:undefined
+     if(sent===number+(track||''))return
+     busy=true
+     try{
+       if(await chrome.runtime.sendMessage({action:'cdekResult',number,track,path:location.pathname})){
+         sent=number+(track||'')
+         info.textContent=track?'Трек передан в CRM · '+track:'Номер заказа передан. Сверьте накладную.'
+         if(track)clearInterval(timer)
+       }
+     }finally{busy=false}
+   },900)
+   setTimeout(()=>clearInterval(timer),120000)
+ }
+ if(!d){info.textContent='Сверяю накладную СДЭК';receipt();return}
  const address=[d.country,d.city,d.address].filter(Boolean).join(', ')
  const query=async fn=>{
    for(let i=0;i<80;i++){
@@ -25,18 +47,75 @@
    el.dispatchEvent(new Event('change',{bubbles:true}))
  }
  const boxes=()=>find('input[role=combobox]')
- const summary='MIN42 → '+address+'\n'+d.name+' · '+d.phone+'\n'
+ const summary='Отправитель · '+(d.from?d.from.name+' · …'+d.from.phone.slice(-4):'из личного кабинета')+'\nMIN42 → '+address+'\n'+d.name+' · '+d.phone+'\n'
+ const label=el=>(el?.innerText??el?.textContent??'').trim()
  const controls=()=>find('button,[role="button"]')
- const emptySize=()=>controls().some(b=>b.innerText.trim()==='Указать размеры посылки')
+ const emptySize=()=>controls().some(b=>label(b)==='Указать размеры посылки')
  const tariffs=()=>controls().filter(b=>b.tagName==='DIV'&&b.getAttribute('role')==='button'&&
-   b.querySelector('p')?.innerText.trim()==='Стандарт'&&b.getAttribute('aria-disabled')!=='true')
+   label(b.querySelector('p'))==='Стандарт'&&b.getAttribute('aria-disabled')!=='true')
  const selected=b=>b?.classList.contains('border-primary-600')||b?.getAttribute('aria-pressed')==='true'
  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+ function points(){
+   const result=new Map()
+   for(const el of find('[role=option]')){
+     const parts=label(el).split('\n').map(s=>s.trim()).filter(Boolean)
+     const code=parts[0]?.match(/^Пункт (?:СДЭК|CDEK)\s+([A-Z0-9_-]+)$/i)?.[1]
+     if(!code||parts.length<3||code==='MIN42')continue
+     result.set(code,{el,code,street:parts[1],city:parts[2],label:parts.slice(0,3).join(' · ')})
+   }
+   return [...result.values()]
+ }
+ const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9/-]/g,'')
+ if(d.lookup){
+   let choices=[],error=''
+   try{
+     await query(()=>boxes().length===2)
+     if(boxes()[1].value)throw Error('Проверьте адрес в кабинете СДЭК')
+     fill(boxes()[1],d.lookup)
+     await pause(900)
+     await query(()=>points().length)
+     await pause(500)
+     choices=points().map(({el,...point})=>point)
+   }catch{error='Пункты не найдены. Проверьте вход в СДЭК, укажите город, улицу и дом.'}
+   panel.remove()
+   await chrome.runtime.sendMessage({action:'cdekPoints',token:d.token,points:choices,error})
+   return
+ }
+ const payer=()=>document.querySelector('#desktop-payer-receiver')
+ const rightBox=()=>controls().some(el=>label(el).replace(/\s+/g,' ').startsWith('Место 1 Коробка '+d.box+' до '))
+ const endpoint=()=>route()&&norm(route())===norm(d.point.city+', '+d.point.street)
+ const valid=()=>endpoint()&&rightBox()&&payer()?.checked&&tariffs().length===1&&selected(tariffs()[0])&&verifyRecipient()
+ const only=(items)=>items.length===1?items[0]:null
+ async function packageOrder(){
+   if(!endpoint())throw Error('Адрес ПВЗ изменился. Сверьте пункт вручную.')
+   if(!rightBox()){
+     const open=only(controls().filter(b=>label(b)==='Указать размеры посылки'))
+     if(!open)throw Error('Проверьте уже выбранную коробку')
+     open.click()
+     const box=await query(()=>only(controls().filter(b=>label(b).replace(/\s+/g,' ').startsWith('Коробка '+d.box+' до '))))
+     const dialog=box.closest('[role=dialog]')
+     if(!dialog)throw Error('Не удалось проверить окно упаковки')
+     box.click()
+     const save=await query(()=>only([...dialog.querySelectorAll('button')].filter(b=>label(b)==='Сохранить'&&!b.disabled)))
+     save.click()
+     await query(rightBox)
+   }
+   if(!payer()?.checked){
+     if(!payer()||payer().disabled||!document.body.innerText.includes('Оплатит получатель'))throw Error('Оплата получателем недоступна')
+     payer().click()
+     await query(()=>payer()?.checked)
+   }
+ }
  let revision=0
  let verified=''
+ function senderMatches(){
+   if(!d.from)return true
+   const firstName=find('input[id=fio]')[0],firstPhone=find('input[id=phone]')[0]
+   return firstName?.value.trim()===d.from.name&&firstPhone?.value.replace(/\D/g,'')===d.from.phone.slice(1)
+ }
  function verifyRecipient(){
    const names=find('input[id=fio]'),phones=find('input[id=phone]')
-   return names.length===2&&phones.length===2&&names[1].value.trim()===d.name&&phones[1].value.replace(/\D/g,'')===d.phone.slice(1)
+   return senderMatches()&&names.length===2&&phones.length===2&&names[1].value.trim()===d.name&&phones[1].value.replace(/\D/g,'')===d.phone.slice(1)
  }
  function route(){
    const [from,to]=boxes()
@@ -48,39 +127,54 @@
    verified=''
    info.textContent=summary+'Проверяю тариф после выбора ПВЗ…'
    await pause(900)
+   try{await packageOrder()}catch(err){info.textContent=summary+err.message;return}
    for(let i=0;i<24;i++){
      if(current!==revision)return
-     if(route()&&emptySize()&&tariffs().length===1)break
+     if(route()&&rightBox()&&tariffs().length===1)break
      await pause(200)
    }
    if(current!==revision)return
    const dest=route()
    const stop=reason=>{info.textContent=summary+reason+' Остановлено без отправки.'}
    if(!dest)return stop('Проверьте оба ПВЗ.')
-   if(!emptySize())return stop('Проверьте упаковку. Помощник не меняет заданные размеры.')
+   if(!rightBox())return stop('Проверьте упаковку. Помощник не меняет заданные размеры.')
    const list=tariffs()
    if(list.length!==1)return stop('Нет однозначного тарифа «Стандарт».')
    if(!selected(list[0]))list[0].click()
    await pause(600)
    if(current!==revision)return
-   if(route()!==dest||!emptySize()||tariffs().length!==1||!selected(tariffs()[0]))return stop('Выбор «Стандарт» не подтверждён.')
-   if(!verifyRecipient())return stop('Сверьте ФИО и телефон.')
+   if(route()!==dest||!valid()||tariffs().length!==1||!selected(tariffs()[0]))return stop('Выбор «Стандарт» не подтверждён.')
+   if(!verifyRecipient())return stop('Сверьте ФИО и телефоны отправителя и получателя.')
+   if(d.goods?.length){
+     const total=d.goods.reduce((s,x)=>s+Math.round(x.price*100)*x.count,0)
+     const amounts=controls().map(b=>label(b).replace(/\s/g,'')).filter(v=>/^\d+(?:[.,]\d{1,2})?Br$/.test(v))
+     if(amounts.length!==1||Math.round(parseFloat(amounts[0].replace(',','.'))*100)!==total)
+       return stop('Укажите объявленную ценность '+(total/100).toFixed(2)+' Br и повторите проверку.')
+   }
    verified=dest
-   info.textContent=summary+'Стандарт · без указания размеров. Сверьте ПВЗ, итоговую сумму и плательщика. Оформление вручную.'
+   await chrome.runtime.sendMessage({action:"cdekVerified",ok:true})
+   info.textContent=summary+'Стандарт · коробка '+d.box+' · получатель +20%. Сверьте ПВЗ, итоговую сумму и плательщика. Оформление вручную.'
  }
  info.textContent=summary+'Проверяю форму…'
  try{
-   await query(()=>boxes().length===2)
+   await query(()=>boxes().length===2&&find('input[id=fio]').length===2&&find('input[id=phone]').length===2&&emptySize())
    if(!emptySize())throw Error('Размеры уже заданы или форма изменилась. Упаковка не изменена.')
    if(boxes()[0].value&&!/Ложинская, 20, оф\.\s*118/i.test(boxes()[0].value))throw Error('В форме другой отправитель или ПВЗ. Проверьте вручную.')
    if(!boxes()[0].value){
      fill(boxes()[0],'Минск, ул. Ложинская, 20, оф.118')
-     const from=await query(()=>find('[role=option]').find(o=>/\bMIN42\b/.test(o.innerText)&&o.innerText.includes('Ложинская')))
+     const from=await query(()=>find('[role=option]').find(o=>/\bMIN42\b/.test(label(o))&&label(o).includes('Ложинская')))
      ;(from.querySelector('button')||from).click()
      await query(()=>/Ложинская, 20, оф\.\s*118/i.test(boxes()[0]?.value))
    }
    const name=find('input[id=fio]'),phone=find('input[id=phone]')
    if(name.length!==2||phone.length!==2||name[1].value||phone[1].value.replace(/\D/g,'').length>3||boxes()[1].value)throw Error('Сверьте заполненные поля вручную.')
+   if(d.from){
+     if(name[0].value.trim()!==d.from.name)fill(name[0],d.from.name)
+     if(phone[0].value.replace(/\D/g,'')!==d.from.phone.slice(1))fill(phone[0],d.from.phone)
+     phone[0].blur()
+     await pause(450)
+     if(!senderMatches())throw Error('СДЭК не принял данные отправителя. Остановлено без отправки.')
+   }
    fill(name[1],d.name)
    fill(phone[1],d.phone)
    info.textContent=summary+'Выберите пункт СДЭК в списке. Тариф «Стандарт» проверяется после выбора.'
@@ -89,37 +183,25 @@
    button.textContent='Проверить поля получателя и тариф'
    button.onclick=standard
    panel.append(button)
+   fill(boxes()[1],d.code)
+   const hit=await query(()=>only(points().filter(p=>p.code===d.code&&norm(p.street)===norm(d.point.street)&&norm(p.city)===norm(d.point.city))))
+   ;(hit.el.querySelector('button')||hit.el).click()
+   await query(endpoint)
+   await standard()
+   let clicked=false
    document.addEventListener('click',e=>{
-     const option=e.target.closest('[role=option]')
-     if(option&&/Пункт СДЭК/i.test(option.innerText))standard()
-   },true)
-   document.addEventListener('keydown',e=>{
-     if(e.key==='Enter'&&e.target===boxes()[1]&&e.target.getAttribute('aria-expanded')==='true')standard()
-   },true)
-   fill(boxes()[1],d.code||address)
-   if(d.code&&/^[A-Z]{2,6}[0-9]{1,6}$/.test(d.code)){
-     const option=await query(()=>{
-       const found=find('[role=option]').filter(o=>o.innerText.split(/\\s+/).includes(d.code)&&/Пункт СДЭК/.test(o.innerText))
-       return found.length===1&&found[0]
-     })
-     const key=s=>s.toLowerCase().replace(/[^а-яёa-z0-9]/gi,'')
-     if(key(option.innerText).includes(key(d.address))&&(!d.city||key(option.innerText).includes(key(d.city))))
-       (option.querySelector('button')||option).click()
-   }
-   let clicked=0
-   document.addEventListener('click',e=>{
-     if(e.isTrusted&&e.target.closest('button')?.innerText.trim()==='Оформить заказ')clicked=Date.now()
-   },true)
-   const timer=setInterval(async()=>{
-     if(verified&&(!route()||route()!==verified||!selected(tariffs()[0])||!emptySize()||!verifyRecipient())&&!clicked){
-       verified=''
-       info.textContent=summary+'Данные изменились. Повторите проверку перед оформлением.'
+     if(e.isTrusted&&label(e.target.closest('button'))==='Оформить заказ'&&verified&&valid()){
+       clicked=true
+       send('cdekSubmit')
+       receipt()
      }
-     if(!clicked||Date.now()-clicked>90000)return
-     const n=location.pathname.match(/^\/lkfl\/order\/(\d{8,20})\/?$/)?.[1]
-     if(!n||!document.body.innerText.includes(n))return
-     clearInterval(timer)
-     if(await chrome.runtime.sendMessage({action:'cdekResult',number:n}))info.textContent='Заказ №'+n+' передан в CRM. Сверьте накладную.'
+   },true)
+   const timer=setInterval(()=>{
+     if(verified&&!clicked&&!valid()){
+       verified=''
+       chrome.runtime.sendMessage({action:'cdekVerified',ok:false})
+       info.textContent=summary+'Параметры изменились. Повторите проверку.'
+     }
    },1000)
    setTimeout(()=>clearInterval(timer),1800000)
  }catch(e){info.textContent=summary+e.message}

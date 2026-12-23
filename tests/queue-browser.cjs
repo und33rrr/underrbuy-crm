@@ -4,14 +4,32 @@ const path=require('node:path')
 const fs=require('node:fs')
 const assert=require('node:assert/strict')
 const root=path.resolve(__dirname,'..')
-const ext=path.join(root,'chrome-helper')
+const ext=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'crm-test-'))
+fs.cpSync(path.join(root,'chrome-helper'),ext,{recursive:true,filter:f=>!f.endsWith('.private.json')})
+fs.writeFileSync(path.join(ext,'sender.private.json'),JSON.stringify({name:'Тестова Анна Ивановна',phone:'+375290000000'}))
+const useProfile=process.env.CDEK_PROFILE==='1'
 ;(async()=>{
  const context=await chromium.launchPersistentContext('',{executablePath:process.env.TEST_CHROMIUM,headless:true,channel:'chromium',args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--disable-extensions-except='+ext,'--load-extension='+ext]})
  try{
  let history=0,calculators=0,repeat=false
  await context.route('**/*',route=>{
    const u=new URL(route.request().url())
-   if(u.origin==='https://my.cdek.by')return route.fulfill({contentType:'text/html; charset=utf-8',body:`<input role="combobox"><div role="option"><button>MIN42 Ложинская</button></div><input id="phone" value="sender"><input id="fio" value="Отправитель"><input role="combobox"><input id="phone"><input id="fio"><button onclick="document.body.dataset.bad=1">Указать размеры посылки</button><div role="option">Пункт СДЭК MOS1</div><div role="button" onclick="this.classList.add('border-primary-600');this.dataset.clicked=1"><p>Стандарт</p></div><div role="button" onclick="document.body.dataset.bad=1"><p>Быстро</p></div><button onclick="history.pushState({},'','/lkfl/order/12345678901/');this.textContent='Заказ №12345678901'">Оформить заказ</button>`})
+   if(u.origin==='https://international-order-fields.cdek.ru')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<div role="dialog"><input name="goodName"><input name="goodCount"><input name="goodWeight"><input name="goodPriceValidatedByDeclaredCost"></div>'})
+   if(u.origin==='https://my.cdek.by')return route.fulfill({contentType:'text/html; charset=utf-8',body:`
+     <svg role="button" width="18" height="18"></svg>
+     <input role="combobox"><div role="option"><button>MIN42 Ложинская</button></div>
+     <input id="phone" value="sender"><input id="fio" value="Отправитель">
+     <input role="combobox" id="dest"><input id="phone"><input id="fio">
+     <button>200 Br</button>
+     <label><input type="checkbox" id="desktop-payer-receiver">Оплатит получатель</label>
+     <button id="sizes" onclick="document.querySelector('dialog').showModal()">Указать размеры посылки</button>
+     <dialog role="dialog"><button onclick="this.nextElementSibling.disabled=false">Коробка M до 5 кг</button><button disabled onclick="document.querySelector('#sizes').textContent='Место 1 Коробка M до 5 кг';this.parentElement.close()">Сохранить</button></dialog>
+     <div role="option"><button onclick="document.querySelector('#dest').value='Москва, ул. Тестовая, 12'">Пункт СДЭК MOS1<br>ул. Тестовая, 12<br>Москва</button></div>
+     <div role="option">Пункт СДЭК MOS2<br>ул. Тестовая, 12<br>Другой город</div>
+     <div role="button" onclick="this.classList.add('border-primary-600');this.dataset.clicked=1"><p>Стандарт</p></div>
+     <div role="button" onclick="document.body.dataset.bad=1"><p>Быстро</p></div>
+     <button onclick="history.pushState({},'','/lkfl/order/12345678901/');this.textContent='Заказ №12345678901'">Оформить заказ</button>
+     <iframe src="https://international-order-fields.cdek.ru/modal/test"></iframe>`})
    if(u.origin==='http://127.0.0.1:8765'){
      const file=path.join(root,u.pathname==='/'?'index.html':u.pathname)
      if(fs.existsSync(file))return route.fulfill({path:file})
@@ -160,31 +178,49 @@ const ext=path.join(root,'chrome-helper')
  assert.deepEqual(await page.evaluate(()=>state.orders.map(o=>o.trackNumber)),['CN1','CN2'])
  }
  await page.evaluate(()=>{
+   document.getElementById('orderCdek').value='Тестов Иван Иванович\n+79000000000\nРоссия, Москва, ул. Тестовая, 12'
+   document.querySelector('[data-cdek-search=orderCdek]').click()
+ })
+ await page.waitForFunction(()=>document.querySelectorAll('#orderCdekOptions button').length===2,null,{timeout:10000})
+ await page.evaluate(()=>{
+   document.querySelector('#orderCdekOptions button').click()
+   document.querySelector('#orderCdekBox').value='M'
+   document.querySelector('#orderCdekGoods').value='Куртка | 1 | 1 | 5000'
+   document.querySelector('#orderCdekRate').value='4'
    const id='ord_cdek'
    state.orders.push({...state.orders[0],id})
    const r=readPost()
-   r.set(id,{cdekText:'Тестов Иван Иванович\n+79000000000\nРоссия, Москва, ул. Тестовая, 12'})
+   r.set(id,{cdekOptions:readCdekOptions('orderCdek'),cdekText:document.getElementById('orderCdek').value})
    writePost(r)
    document.getElementById('filterStatus').value='selected_cdek'
    selectCarrier(id,'cdek',true)
  })
  await page.bringToFront()
+ const choice=page.getByLabel('Отправитель СДЭК')
+ await choice.locator('option[value=saved]').waitFor({state:'attached',timeout:4000})
+ assert.equal(await choice.inputValue(),'saved')
+ if(useProfile)await choice.selectOption('profile')
  const delivery=nextOrder()
  await btn(/Открыть СДЭК/).click()
  const c=await delivery
  await c.getByText('Проверить поля получателя').waitFor({timeout:8000})
- assert.deepEqual(await c.locator('input').evaluateAll(els=>els.map(e=>e.value)),['Минск, ул. Ложинская, 20, оф.118','sender','Отправитель','Россия, Москва, ул. Тестовая, 12','+79000000000','Тестов Иван Иванович'])
- await c.getByText('Пункт СДЭК MOS1').click()
- await c.getByText(/Стандарт · без указания размеров/).waitFor({timeout:8000})
+ await c.getByText(/Стандарт · коробка M/).waitFor({timeout:8000})
+ assert.deepEqual(await c.locator('input').evaluateAll(els=>els.slice(0,6).map(e=>e.value)),['Минск, ул. Ложинская, 20, оф.118',useProfile?'sender':'+375290000000',useProfile?'Отправитель':'Тестова Анна Ивановна','Москва, ул. Тестовая, 12','+79000000000','Тестов Иван Иванович'])
+ assert.equal(await c.locator('#desktop-payer-receiver').isChecked(),true)
  assert.equal(await c.locator('[data-clicked]').count(),1)
- await c.getByText('Стандарт',{exact:true}).evaluate(el=>el.parentElement.remove())
- await c.getByText('Проверить поля получателя и тариф').click()
- await c.getByText(/Нет однозначного тарифа/).waitFor({timeout:9000})
  assert.equal(await c.locator('body[data-bad]').count(),0)
+ const frame=c.frameLocator('iframe')
+ c.on('dialog',d=>d.accept())
+ await frame.getByText(/Заполнить из CRM/).click({timeout:6000})
+ await frame.getByText(/Сверьте все позиции/).waitFor({timeout:4000})
+ assert.equal(await frame.locator('[name=goodWeight]').inputValue(),'1')
  assert.equal(new URL(c.url()).pathname,'/lkfl/delivery/')
  await c.getByText('Оформить заказ').click()
  await page.waitForFunction(()=>privatePost('ord_cdek').cdekJob?.number==='12345678901',null,{timeout:6000,polling:150})
+ assert.equal(await page.evaluate(()=>privatePost('ord_cdek').cdekJob.track),undefined)
+ await c.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<p>Номер накладной 55555555555</p>'))
+ await page.waitForFunction(()=>privatePost('ord_cdek').cdekJob?.track==='55555555555',null,{timeout:6000,polling:150})
  assert.equal(await btn(/Открыть СДЭК/).count(),0)
  console.log('Offline Chrome MV3 test passed')
- }finally{await context.close()}
+ }finally{await context.close();fs.rmSync(ext,{recursive:true,force:true})}
 })()
