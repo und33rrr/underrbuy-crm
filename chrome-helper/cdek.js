@@ -85,10 +85,36 @@
  const rightBox=()=>controls().some(el=>label(el).replace(/\s+/g,' ').startsWith('Место 1 Коробка '+d.box+' до '))
  const endpoint=()=>route()&&norm(route())===norm(d.point.city+', '+d.point.street)
  const total=(d.goods||[]).reduce((s,x)=>s+Math.round(x.price*100)*x.count,0)
+ const rub=['XS','S'].includes(d.box)?999:5000
+ function amount(){
+   const hits=controls().filter(b=>/^\d+(?:[.,]\d{1,2})?(?:Br|₽)$/.test(label(b).replace(/\s/g,'')))
+   if(hits.length!==1)return null
+   const raw=label(hits[0]).replace(/\s/g,'')
+   return {button:hits[0],unit:raw.endsWith('₽')?'RUB':'BYN',value:Math.round(parseFloat(raw.replace(',','.'))*100)}
+ }
  function amountMatches(){
-   if(!d.goods?.length)return true
-   const amounts=controls().map(b=>label(b).replace(/\s/g,'')).filter(v=>/^\d+(?:[.,]\d{1,2})?Br$/.test(v))
-   return amounts.length===1&&Math.round(parseFloat(amounts[0].replace(',','.'))*100)===total
+   const a=amount()
+   if(!a)return false
+   if(a.unit==='RUB'&&a.value!==rub*100)return false
+   return !d.goods?.length||((d.unit||'BYN')===a.unit&&total===a.value)
+ }
+ async function setDeclared(){
+   const a=await query(amount)
+   if(a.unit==='RUB'&&a.value!==rub*100){
+     a.button.click()
+     const dialog=await query(()=>only(find('[role=dialog]').filter(el=>label(el).includes('Ценная посылка')&&label(el).includes('₽'))))
+     const input=only([...dialog.querySelectorAll('input')].filter(el=>el.getClientRects().length))
+     if(!input)throw Error('Проверьте поле ценности в ₽')
+     fill(input,String(rub))
+     input.blur()
+     await pause(450)
+     if(input.value.replace(/\s/g,'')!==String(rub))throw Error('СДЭК не принял сумму в ₽')
+     const save=only([...dialog.querySelectorAll('button')].filter(el=>label(el)==='Сохранить'&&!el.disabled))
+     if(!save)throw Error('Сверьте ценность вручную')
+     save.click()
+     await query(()=>amount()?.unit==='RUB'&&amount().value===rub*100)
+     await pause(600)
+   }
  }
  const valid=()=>endpoint()&&(!verified||route()===verified&&amountMatches())&&rightBox()&&payer()?.checked&&tariffs().length===1&&selected(tariffs()[0])&&verifyRecipient()
  const only=(items)=>items.length===1?items[0]:null
@@ -152,7 +178,9 @@
    if(current!==revision)return
    if(route()!==dest||!valid()||tariffs().length!==1||!selected(tariffs()[0]))return stop('Выбор «Стандарт» не подтверждён.')
    if(!verifyRecipient())return stop('Сверьте ФИО и телефоны отправителя и получателя.')
-   if(!amountMatches())return stop('Укажите объявленную ценность '+(total/100).toFixed(2)+' Br и повторите проверку.')
+   await setDeclared()
+   if(current!==revision||!valid())return stop('Проверьте тариф и оплату после пересчёта.')
+   if(!amountMatches())return stop(amount()?.unit==='RUB'?'Ценность '+rub+' ₽. Проверьте валюту и фактическую сумму товаров в CRM.':'Проверьте валюту и сумму товаров в Br.')
    verified=dest
    await chrome.runtime.sendMessage({action:"cdekVerified",ok:true})
    info.textContent=summary+'Стандарт · коробка '+d.box+' · получатель +20%. Сверьте ПВЗ, итоговую сумму и плательщика. Оформление вручную.'
@@ -202,7 +230,7 @@
        await standard()
        if(!verified)return
        if(!d.goods?.length){info.textContent+=' Товары не указаны в CRM. Заполните состав вручную.';return}
-       const draft=only(controls().filter(b=>label(b)==='Черновик'))
+       const draft=only(controls().filter(b=>label(b)==='Черновик'||(label(b)==='Заполнить'&&document.body.innerText.includes('Данные для таможни'))))
        if(draft&&valid())draft.click()
        info.textContent+=' Проверьте черновик → Грузоместа → Товары. Если окно не открылось, откройте его вручную.'
      }catch(err){info.textContent=summary+err.message+' Повторите проверку.'}

@@ -1,5 +1,5 @@
 // CDEK recipient data stays in the same private profile store as Europost.
-function parseCdek(text){
+function parseCdek(text,lookup=false){
   const lines=text.split(/[\n•;]+/).map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean)
   const result={}
   function put(k,v){
@@ -21,7 +21,7 @@ function parseCdek(text){
     }else if(personPattern.test(value)&&!/\d/.test(value))put('name',value)
     else put('address',value)
   }
-  if(!result.name||!result.phone||!result.address||!/\p{L}/u.test(result.address)||!/\d/.test(result.address))
+  if((!lookup&&(!result.name||!result.phone))||!result.address||!/\p{L}/u.test(result.address)||!/\d/.test(result.address))
     throw Error('Укажите ФИО, международный телефон и адрес ПВЗ с номером дома отдельными строками')
   return result
 }
@@ -57,6 +57,11 @@ function cdekGroups(rows){
       if(p.box&&p.box!==opts.box)throw Error('Выберите один размер коробки для объединённой посылки')
       p.box=opts.box
     }
+    if(opts.goods?.trim()){
+      if(p.unit&&p.unit!==(opts.unit||'BYN'))throw Error('Укажите одну валюту товаров для всей посылки')
+      p.unit=opts.unit||'BYN'
+    }
+    p.declaredRub=boxRub(p.box)
     p.goods=(p.goods||[]).concat(parseGoods(opts.goods,opts.rate))
     if(!opts.goods?.trim())p.missingGoods=true
     p.ids.push(o.id)
@@ -90,13 +95,13 @@ function renderCdek(filtered){
       card.className='card'
       card.style.whiteSpace='pre-line'
       const balance=Object.entries(g.balances).map(([k,v])=>(v/100).toFixed(2)+' '+k).join(' + ')
-      card.textContent='СДЭК · Предпросмотр · '+g.products.join(', ')+'\n'+cdekSummary(g)+'\nОстаток по заказам · '+balance+' · MIN42 · Стандарт · оплачивает получатель (+20%) · '+(g.box||'выберите коробку')+'\n'+(g.point?.label||'Проверьте ПВЗ в карточке')+'\n'+(g.missingGoods?'При запросе таможни заполните состав вручную':'Сумма вложений · '+goodsTotal(g.goods)+' Br')
+      card.textContent='СДЭК · Предпросмотр · '+g.products.join(', ')+'\n'+cdekSummary(g)+'\nОстаток по заказам · '+balance+' · MIN42 · Стандарт · оплачивает получатель (+20%) · '+(g.box||'выберите коробку')+'\n'+(g.point?.label||'Проверьте ПВЗ в карточке')+'\n'+(g.missingGoods?'При запросе таможни заполните состав вручную':'Сумма вложений · '+goodsTotal(g.goods)+(g.unit==='RUB'?' ₽':' Br'))+'\nЦенность в форме ₽ · '+g.declaredRub+' ₽ за посылку'
       if(g.incomplete)card.append(' · Откройте «Редактировать», подтвердите ПВЗ и коробку для каждого товара.')
       if(!pendingJobs.size&&!g.incomplete){
         const button=cdekButton(card,'Открыть СДЭК · Минск MIN42',()=>{})
         button.dataset.cdekInputs=JSON.stringify(g.ids.map(id=>[records.get(id).cdekText,records.get(id).cdekOptions]))
         button.dataset.cdekPreview=JSON.stringify(g)
-        button.disabled=document.documentElement.dataset.cdekHelper!=='2'
+        button.disabled=document.documentElement.dataset.cdekHelper!=='3'
         if(button.disabled)card.append(' · Обновите помощник Chrome')
       }
       area.append(card)
@@ -139,23 +144,48 @@ async function finishCdek(job,reset=false){
 window.addEventListener('cdek-connected',()=>renderOrders())
 
 const boxWeights={XS:0.5,S:2,M:5,L:12,XL:18,XXL:35}
+function boxRub(size){return ['XS','S'].includes(size)?999:['M','L','XL','XXL'].includes(size)?5000:0}
+function pointQuery(text){
+  const {country,city,address}=parseCdek(text,true)
+  const query=[country,city,address].filter(Boolean).join(', ')
+  if(/\+\d|@|(?:\d[ ().-]*){9}/.test(query))throw Error('Укажите телефон и адрес отдельными строками')
+  return query
+}
 function cdekControls(prefix){
   const field=document.getElementById(prefix)
   field.insertAdjacentHTML('afterend',
-    '<button type="button" class="btn" data-cdek-search="'+prefix+'">Найти ПВЗ в СДЭК</button>'+
+    '<button type="button" class="btn" data-cdek-search="'+prefix+'">Обновить список ПВЗ</button>'+
     '<div aria-live="polite" id="'+prefix+'Options"></div>'+
     '<label>Коробка СДЭК<select class="select" id="'+prefix+'Box"><option value="">Выберите размер</option>'+
     Object.entries(boxWeights).map(([size,max],i)=>'<option value="'+size+'">'+size+' · '+['17×12×9','23×19×10','33×25×15','31×25×38','60×35×30','80×40×40'][i]+' см · до '+max+' кг</option>').join('')+'</select></label>'+
-    '<details><summary>Товары для таможни</summary>По строке на товар · название | штук | кг за штуку | цена за штуку в Br (или RUB при заполненном курсе)'+
-    '<label>При ценах в RUB укажите проверенный курс в Br за 100 ₽. Для Br оставьте пустым<input class="input" inputmode="decimal" id="'+prefix+'Rate"></label>'+
+    '<div id="'+prefix+'Declared" aria-live="polite"></div>'+
+    '<details><summary>Товары для таможни</summary>По строке на товар · название | штук | кг за штуку | цена за штуку'+
+    '<label><select class="select" id="'+prefix+'Unit"><option value="RUB">₽ · Россия</option><option value="BYN">Br · Беларусь</option></select>Только для пересчёта цен из RUB в Br укажите курс за 100 ₽<input class="input" inputmode="decimal" id="'+prefix+'Rate"></label>'+
     '<textarea class="input" rows="3" style="height:90px" id="'+prefix+'Goods" placeholder="Куртка | 1 | 1 | 200"></textarea>'+
     '<button type="button" class="btn" id="'+prefix+'Suggest">Предложить названия</button><small id="'+prefix+'Total"></small></details>')
-  field.addEventListener('input',()=>{delete field.dataset.point;document.getElementById(prefix+'Options').replaceChildren();delete document.getElementById(prefix+'Options').dataset.token})
+  const out=document.getElementById(prefix+'Options')
+  const search=document.querySelector('[data-cdek-search="'+prefix+'"]')
+  field.addEventListener('input',()=>{
+    clearTimeout(field.lookupTimer)
+    let query=''
+    try{query=pointQuery(field.value)}catch{}
+    if(query&&query===out.dataset.query)return
+    delete field.dataset.point
+    out.replaceChildren()
+    delete out.dataset.token
+    delete out.dataset.query
+    if(query)field.lookupTimer=setTimeout(()=>search.click(),850)
+  })
+  search.addEventListener('click',()=>clearTimeout(field.lookupTimer))
+  const box=document.getElementById(prefix+'Box'),unit=document.getElementById(prefix+'Unit')
   const goods=document.getElementById(prefix+'Goods')
   const rate=document.getElementById(prefix+'Rate')
-  rate.oninput=goods.oninput=()=>{
+  unit.onchange=box.onchange=rate.oninput=goods.oninput=()=>{
+    rate.disabled=unit.value==='RUB'
+    document.getElementById(prefix+'Declared').textContent=box.value?'Объявленная ценность для формы в ₽ · '+boxRub(box.value)+' ₽ за посылку':''
+
     const hint=document.getElementById(prefix+'Total')
-    try{hint.textContent=goods.value.trim()?'Общая ценность · '+goodsTotal(parseGoods(goods.value,rate.value))+' Br':''}
+    try{hint.textContent=goods.value.trim()?'Общая ценность · '+goodsTotal(parseGoods(goods.value,rate.disabled?'':rate.value))+(rate.disabled?' ₽':' Br'):''}
     catch(e){hint.textContent=e.message}
   }
   document.getElementById(prefix+'Suggest').onclick=()=>{
@@ -163,8 +193,9 @@ function cdekControls(prefix){
     const get=k=>document.getElementById(prefix.replace('Cdek',k)).value
     const items=get('Product').split(/\s*\+\s*/).filter(Boolean)
     const price=get('ClientPrice'),currency=get('Currency')
-    if(currency==='RUB'&&!rate.value)return alert('Укажите курс за 100 ₽ или заполните позиции вручную в Br.')
-    if(currency==='BYN'&&rate.value)return alert('Для цены заказа в Br очистите курс.')
+    if(currency==='BYN'&&rate.disabled)return alert('Укажите фактическую цену в ₽ вручную или выберите Br.')
+    if(currency==='RUB'&&!rate.disabled&&!rate.value)return alert('Укажите курс за 100 ₽ или заполните позиции вручную в Br.')
+    if(currency==='BYN'&&!rate.disabled&&rate.value)return alert('Для цены заказа в Br очистите курс.')
     const actual=items.length===1&&Number(price)>0&&confirm('Фактическая стоимость товара '+price+' '+currency+'?')
     goods.value=items.map(s=>{
       const name=/казак|ботин|кроссов|туфл|сапог/i.test(s)?'Обувь':/куртк/i.test(s)?'Куртка':s.trim()
@@ -189,11 +220,15 @@ function parseGoods(text,rate=''){
 function goodsTotal(goods){return (goods.reduce((s,x)=>s+cents(x.price)*x.count,0)/100).toFixed(2)}
 function readCdekOptions(prefix){
   const field=document.getElementById(prefix)
-  return {rate:document.getElementById(prefix+'Rate').value.trim(),point:JSON.parse(field.dataset.point||'null'),box:document.getElementById(prefix+'Box').value,goods:document.getElementById(prefix+'Goods').value}
+  const unit=document.getElementById(prefix+'Unit').value
+  return {unit,rate:unit==='RUB'?'':document.getElementById(prefix+'Rate').value.trim(),point:JSON.parse(field.dataset.point||'null'),box:document.getElementById(prefix+'Box').value,goods:document.getElementById(prefix+'Goods').value}
 }
 function restoreCdekOptions(prefix,options={}){
   const field=document.getElementById(prefix)
   delete field.dataset.point
+  clearTimeout(field.lookupTimer)
+  delete document.getElementById(prefix+'Options').dataset.query
+  document.getElementById(prefix+'Unit').value=options.unit||(options.goods?'BYN':'RUB')
   delete document.getElementById(prefix+'Options').dataset.token
   if(options.point)field.dataset.point=JSON.stringify(options.point)
   document.getElementById(prefix+'Box').value=options.box||''
@@ -210,13 +245,13 @@ if(typeof document!=='undefined'){
     if(!id)return
     const field=document.getElementById(id),out=document.getElementById(id+'Options')
     try{
-      const data=parseCdek(field.value)
-      if(document.documentElement.dataset.cdekHelper!=='2')throw Error('Перезагрузите расширение версии 1.2.0')
-      const query=[data.country,data.city,data.address].filter(Boolean).join(', ')
+      const query=pointQuery(field.value)
+      if(document.documentElement.dataset.cdekHelper!=='3')throw Error('Перезагрузите расширение версии 1.3.0')
+      out.dataset.query=query
       const token=crypto.randomUUID()
       out.dataset.token=token
       delete field.dataset.point
-      out.textContent='Поиск в кабинете СДЭК…'
+      out.textContent='Ищу пункты СДЭК…'
       window.dispatchEvent(new CustomEvent('cdek-search',{detail:JSON.stringify({id,token,query})}))
     }catch(err){out.textContent=err.message}
   })
@@ -224,7 +259,15 @@ if(typeof document!=='undefined'){
     const {id,token,points,error}=JSON.parse(e.detail)
     const field=document.getElementById(id),out=document.getElementById(id+'Options')
     if(!out||out.dataset.token!==token)return
-    out.textContent=error||'Подтвердите ПВЗ по адресу клиента'
+    delete out.dataset.token
+    const norm=s=>s.toLowerCase().replace(/ё/g,'е').replace(/[^а-яa-z0-9/-]/g,'')
+    const p=points?.[0]
+    if(!error&&points?.length===1&&[p.city+', '+p.street,'Россия, '+p.city+', '+p.street,'Беларусь, '+p.city+', '+p.street].some(a=>norm(a)===norm(out.dataset.query))){
+      field.dataset.point=JSON.stringify(p)
+      out.textContent='Выбран · '+p.label
+      return
+    }
+    out.textContent=error||'Выберите ПВЗ по адресу клиента'
     for(const point of points||[])cdekButton(out,point.label,()=>{
       field.dataset.point=JSON.stringify(point)
       out.textContent='Выбран · '+point.label

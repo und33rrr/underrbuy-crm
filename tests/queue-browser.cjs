@@ -20,9 +20,10 @@ const useProfile=process.env.CDEK_PROFILE==='1'
      <input role="combobox"><div role="option"><button>MIN42 Ложинская</button></div>
      <input id="phone" value="sender"><input id="fio" value="Отправитель">
      <input role="combobox" id="dest"><input id="phone" value="${useProfile?'':'+79000000000'}"><input id="fio" value="${useProfile?'':'Тестов Иван Иванович'}">
-     <button>200 Br</button>
+     <button id="amount" onclick="document.querySelector('#valueEditor').showModal()">${useProfile?'200 Br':'999 ₽'}</button>
+     <dialog role="dialog" id="valueEditor">Ценная посылка ₽<input><button onclick="document.querySelector('#amount').innerText=this.previousElementSibling.value+' ₽';this.parentElement.close()">Сохранить</button></dialog>
      <label><input type="checkbox" id="desktop-payer-receiver">Оплатит получатель</label>
-     <button id="sizes" onclick="document.querySelector('dialog').showModal()">Указать размеры посылки</button>
+     <button id="sizes" onclick="document.querySelector('dialog:not(#valueEditor)').showModal()">Указать размеры посылки</button>
      <dialog role="dialog"><button onclick="this.nextElementSibling.disabled=false">Коробка M до 5 кг</button><button disabled onclick="document.querySelector('#sizes').textContent='Место 1 Коробка M до 5 кг';this.parentElement.close()">Сохранить</button></dialog>
      <div role="option"><button onclick="document.querySelector('#dest').value='Москва, ул. Тестовая, 12'">Пункт СДЭК MOS1<br>ул. Тестовая, 12<br>Москва</button></div>
      <div role="option">Пункт СДЭК MOS2<br>ул. Тестовая, 12<br>Другой город</div>
@@ -179,10 +180,11 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  }
  await page.evaluate(()=>{
    document.getElementById('orderCdek').value='Тестов Иван Иванович\n+79000000000\nРоссия, Москва, ул. Тестовая, 12'
-   document.querySelector('[data-cdek-search=orderCdek]').click()
+   document.querySelector('#orderCdek').dispatchEvent(new Event('input'))
  })
  await page.waitForFunction(()=>document.querySelectorAll('#orderCdekOptions button').length===2,null,{timeout:10000})
- await page.evaluate(()=>{
+ await page.evaluate(profile=>{
+   document.querySelector('#orderCdekUnit').value=profile?'BYN':'RUB'
    document.querySelector('#orderCdekOptions button').click()
    document.querySelector('#orderCdekBox').value='M'
    document.querySelector('#orderCdekGoods').value='Куртка | 1 | 1 | 5000'
@@ -194,7 +196,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
    writePost(r)
    document.getElementById('filterStatus').value='selected_cdek'
    selectCarrier(id,'cdek',true)
- })
+ },useProfile)
  await page.bringToFront()
  const choice=page.getByLabel('Отправитель СДЭК')
  await choice.locator('option[value=saved]').waitFor({state:'attached',timeout:4000})
@@ -205,7 +207,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  const c=await delivery
  await c.getByText('Проверить поля получателя').waitFor({timeout:8000})
  await c.getByText(/Стандарт · коробка M/).waitFor({timeout:8000})
- assert.deepEqual(await c.locator('input').evaluateAll(els=>els.slice(0,6).map(e=>e.value)),['Минск, ул. Ложинская, 20, оф.118',useProfile?'sender':'+375290000000',useProfile?'Отправитель':'Тестова Анна Ивановна','Москва, ул. Тестовая, 12','+79000000000','Тестов Иван Иванович'])
+ assert.deepEqual(await c.locator('input').evaluateAll(els=>els.filter(e=>!e.closest('dialog')).slice(0,6).map(e=>e.value)),['Минск, ул. Ложинская, 20, оф.118',useProfile?'sender':'+375290000000',useProfile?'Отправитель':'Тестова Анна Ивановна','Москва, ул. Тестовая, 12','+79000000000','Тестов Иван Иванович'])
  assert.equal(await c.locator('#desktop-payer-receiver').isChecked(),true)
  assert.equal(await c.locator('[data-clicked]').count(),1)
  assert.equal(await c.locator('body[data-bad]').count(),0)
@@ -213,7 +215,8 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  c.on('dialog',d=>d.accept())
  await frame.getByText(/Сверьте все позиции/).waitFor({timeout:10000})
  assert.equal(await frame.locator('[name=goodName]').inputValue(),'Куртка')
- assert.equal(await frame.locator('[name=goodPriceValidatedByDeclaredCost]').inputValue(),'200')
+ assert.equal(await frame.locator('[name=goodPriceValidatedByDeclaredCost]').inputValue(),useProfile?'200':'5000')
+ assert.equal(await c.locator('#amount').innerText(),useProfile?'200 Br':'5000 ₽')
  assert.equal(await frame.locator('[name=goodWeight]').inputValue(),'1')
  assert.equal(new URL(c.url()).pathname,'/lkfl/delivery/')
  await c.getByText('Оформить заказ').click()

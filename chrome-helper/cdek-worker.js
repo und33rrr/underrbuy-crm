@@ -19,14 +19,14 @@ async function cdekMessage(msg,sender,url,key){
     return true
   }
   if(msg.action==='cdekOpen'&&localCRM.has(url.origin+url.pathname)&&uuid(msg.id)){
-    const {name,phone,address,city,country,code,point,box,goods,missingGoods}=msg.data
+    const {name,phone,address,city,country,code,point,box,unit,goods,missingGoods}=msg.data
     if(!point||code!==point.code||code==='MIN42'||!['XS','S','M','L','XL','XXL'].includes(box))return false
     if(!/^\+[1-9]\d{7,14}$/.test(phone)||!name||!address)return false
     if(!['profile','saved'].includes(msg.mode))return false
     const from=msg.mode==='saved'?await privateSender():null
     if(msg.mode==='saved'&&!from)return false
     const tab=await chrome.tabs.create({url:'about:blank'})
-    await session.set({['tab'+tab.id]:{id:msg.id,owner:sender.tab.id,cdek:{name,phone,address,city,country,code,from,point,box,goods:missingGoods?[]:goods},until:Date.now()+1800000}})
+    await session.set({['tab'+tab.id]:{id:msg.id,owner:sender.tab.id,cdek:{name,phone,address,city,country,code,from,point,box,unit,goods:missingGoods?[]:goods},until:Date.now()+1800000}})
     await chrome.tabs.update(tab.id,{url:'https://my.cdek.by/lkfl/delivery/'})
     return true
   }

@@ -230,7 +230,7 @@ if(review){
     senderChoice.selectedIndex=0
   })
 }
-document.documentElement.dataset.cdekHelper='2'
+document.documentElement.dataset.cdekHelper='3'
 window.dispatchEvent(new Event('cdek-connected'))
 document.addEventListener('click',async e=>{
   const button=e.target.closest?.('#cdekReview button[data-cdek-inputs]')

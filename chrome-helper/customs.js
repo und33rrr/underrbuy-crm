@@ -26,10 +26,9 @@
    const btn=document.createElement('button')
    btn.type='button'
    btn.style='padding:10px;border:1px solid green;color:green;background:white'
-   const sum=goods.reduce((s,x)=>s+x.count*Math.round(x.price*100),0)/100
    ;(fields('goodName')[0].closest('[role=dialog],form')||document.body).prepend(btn)
    btn.disabled=true
-   btn.textContent='Переношу товары из CRM · '+sum+' Br'
+   btn.textContent='Переношу товары из CRM · '+goods.length+' поз.'
    async function populate(){
      try{
        if(fields('goodName').length>goods.length)throw Error()
