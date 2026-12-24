@@ -100,7 +100,7 @@
  const rightBox=()=>parcels().length===1&&boxLabel(parcels()[0]).startsWith('Место 1 Коробка '+d.box+' до ')
  const endpoint=()=>route()&&norm(route())===norm(d.point.city+', '+d.point.street)
  const total=(d.goods||[]).reduce((s,x)=>s+Math.round(x.price*100)*x.count,0)
- const rub=['XS','S'].includes(d.box)?999:5000
+ const rub=total/100
  function amount(){
    const hits=controls().filter(b=>/^\d+(?:[.,]\d{1,2})?(?:Br|₽)$/.test(label(b).replace(/\s/g,'')))
    if(hits.length!==1)return null
@@ -115,7 +115,9 @@
  }
  async function setDeclared(){
    const a=await query(amount)
-   if(a.unit==='RUB'&&a.value!==rub*100){
+   if(!d.goods?.length||a.unit!==(d.unit||'BYN'))throw Error('Сверьте валюту товаров в CRM и СДЭК.')
+   if(a.unit==='RUB'&&(!Number.isInteger(rub)||rub<999||rub>50000000))throw Error('Проверьте ценность в целых рублях по требованиям формы СДЭК.')
+   if(a.unit==='RUB'&&a.value!==total){
      a.button.click()
      const dialog=await query(()=>only(find('[role=dialog]').filter(el=>label(el).includes('Ценная посылка')&&label(el).includes('₽'))))
      const input=only([...dialog.querySelectorAll('input')].filter(el=>el.getClientRects().length))
@@ -273,8 +275,9 @@
        if(!endpoint())await addresses()
        await standard()
        if(!verified)return
-       if(!d.goods?.length){info.textContent+=' Товары не указаны в CRM. Заполните состав вручную.';return}
-       const draft=only(controls().filter(b=>label(b)==='Черновик'||(label(b)==='Заполнить'&&document.body.innerText.includes('Данные для таможни'))))
+       const getDraft=()=>only(controls().filter(b=>label(b)==='Черновик'||(label(b)==='Заполнить'&&document.body.innerText.includes('Данные для таможни'))))
+       for(let n=0;n<20&&!getDraft();n++)await pause(250)
+       const draft=getDraft()
        if(draft&&valid())draft.click()
        info.textContent+=' Проверьте черновик → Грузоместа → Товары. Если окно не открылось, откройте его вручную.'
      }catch(err){info.textContent=summary+err.message+' Повторите проверку.'}

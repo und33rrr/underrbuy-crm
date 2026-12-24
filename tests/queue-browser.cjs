@@ -7,6 +7,7 @@ const root=path.resolve(__dirname,'..')
 const ext=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'crm-test-'))
 fs.cpSync(path.join(root,'chrome-helper'),ext,{recursive:true,filter:f=>!f.endsWith('.private.json')})
 fs.writeFileSync(path.join(ext,'sender.private.json'),JSON.stringify({name:'Тестова Анна Ивановна',phone:'+375290000000'}))
+const multi=process.env.CDEK_MULTI==='1'
 const useProfile=process.env.CDEK_PROFILE==='1'
 ;(async()=>{
  const context=await chromium.launchPersistentContext('',{executablePath:process.env.TEST_CHROMIUM,headless:true,channel:'chromium',args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--disable-extensions-except='+ext,'--load-extension='+ext]})
@@ -14,7 +15,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  let visits=0,history=0,calculators=0,repeat=false
  await context.route('**/*',route=>{
    const u=new URL(route.request().url())
-   if(u.origin==='https://international-order-fields.cdek.ru')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<button onclick="this.hidden=true;this.nextElementSibling.hidden=false">Грузоместа</button><button hidden onclick="this.hidden=true;this.nextElementSibling.hidden=false">Товары</button><div hidden role="dialog"><input name="goodName"><input name="goodCount"><input name="goodWeight"><input name="goodPriceValidatedByDeclaredCost"></div>'})
+   if(u.origin==='https://international-order-fields.cdek.ru')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<button onclick="this.hidden=true;this.nextElementSibling.hidden=false">Грузоместа</button><button hidden onclick="this.hidden=true;this.nextElementSibling.hidden=false">Товары</button><div hidden role="dialog"><h3>Товары</h3><section><input name="goodName"><input name="goodCount"><input name="goodWeight"><input name="goodPriceValidatedByDeclaredCost"></section><button onclick="const row=this.previousElementSibling.cloneNode(true);for(const field of row.children)field.value=String();this.before(row)">Добавить товар</button><button onclick="this.dataset.done=1">Продолжить</button></div>'})
    if(u.origin==='https://my.cdek.by')return route.fulfill({contentType:'text/html; charset=utf-8',body:`
      <svg role="button" width="18" height="18"></svg>
      <input role="combobox"><div role="option"><button>MIN42 Ложинская</button></div>
@@ -24,7 +25,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
      <dialog role="dialog" id="valueEditor">Ценная посылка ₽<input><button onclick="document.querySelector('#amount').innerText=this.previousElementSibling.value+' ₽';this.parentElement.close()">Сохранить</button></dialog>
      <label><input type="checkbox" id="desktop-payer-receiver">Оплатит получатель</label>
      <button id="sizes" onclick="document.querySelector('dialog:not(#valueEditor)').showModal()">${useProfile?'Указать размеры посылки':'Место 1 Коробка XS до 0,5 кг 17 × 12 × 9 см'}</button>
-     <dialog role="dialog"><button onclick="this.nextElementSibling.disabled=false">Коробка M до 5 кг</button><button disabled onclick="document.querySelector('#sizes').textContent='Место 1 Коробка M до 5 кг';this.parentElement.close()">Сохранить</button></dialog>
+     <dialog role="dialog"><button onclick="this.nextElementSibling.disabled=false">Коробка S до 2 кг</button><button disabled onclick="document.querySelector('#sizes').textContent='Место 1 Коробка S до 2 кг';this.parentElement.close()">Сохранить</button></dialog>
      <div id="hits" hidden><div role="option">ул Тверская, д 9, стр 7 г Москва</div>
      <div role="option"><button onclick="document.querySelector('#dest').value='Москва, ул. Тверская, 9, стр.7, оф.7'">Пункт СДЭК MSK205<br>ул. Тверская, 9, стр.7, оф.7<br>Москва</button></div>
      ${useProfile?'<div role="option">Пункт СДЭК MOS2<br>ул. Тверская, 9, стр.7, оф.7<br>Другой город</div>':''}</div>
@@ -188,11 +189,11 @@ const useProfile=process.env.CDEK_PROFILE==='1'
    document.querySelector('#orderCdekUnit').value=profile?'BYN':'RUB'
    if(profile)document.querySelector('#orderCdekOptions button').click()
    if(readCdekOptions('orderCdek').point.code!=='MSK205')throw Error('Wrong CDEK point')
-   document.querySelector('#orderCdekBox').value='M'
+   document.querySelector('#orderCdekBox').value='S'
    document.querySelector('#orderCdekGoods').value=profile?'Куртка | 1 | 1 | 5000':''
    document.querySelector('#orderCdekRate').value='4'
    const id='ord_cdek'
-   state.orders.push({...state.orders[0],id})
+   state.orders.push({...state.orders[0],id,product:'Казаки Saint Laurent 43'})
    const r=readPost()
    r.set(id,{cdekOptions:readCdekOptions('orderCdek'),cdekText:document.getElementById('orderCdek').value})
    writePost(r)
@@ -200,7 +201,13 @@ const useProfile=process.env.CDEK_PROFILE==='1'
    selectCarrier(id,'cdek',true)
  },useProfile)
  await page.bringToFront()
- if(!useProfile)await btn(/Указать товары/).click()
+ if(!useProfile){
+   const lines=page.getByLabel('Состав посылки СДЭК')
+   assert.equal(await lines.inputValue(),'Обувь | 1 | 0,5 | 5000')
+   await lines.fill('')
+   assert.equal(await btn(/Открыть СДЭК/).isDisabled(),true)
+   await lines.fill(multi?'Обувь | 1 | 0,5 | 3000\nХуди | 1 | 0,5 | 2000':'Обувь | 1 | 0,5 | 5000')
+ }
  const choice=page.getByLabel('Отправитель СДЭК')
  await choice.locator('option[value=saved]').waitFor({state:'attached',timeout:4000})
  assert.equal(await choice.inputValue(),'saved')
@@ -217,7 +224,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
    c=await again
  }
  await c.getByText('Проверить поля получателя').waitFor({timeout:8000})
- await c.getByText(/Стандарт · коробка M/).waitFor({timeout:18000})
+ await c.getByText(/Стандарт · коробка S/).waitFor({timeout:18000})
  assert.deepEqual(await c.locator('input').evaluateAll(els=>els.filter(e=>!e.closest('dialog')).slice(0,6).map(e=>e.value)),['Минск, ул. Ложинская, 20, оф.118',useProfile?'sender':'+375290000000',useProfile?'Отправитель':'Тестова Анна Ивановна','Москва, ул. Тверская, 9, стр.7, оф.7','+79000000000','Тестов Иван Иванович'])
  assert.equal(await c.locator('#desktop-payer-receiver').isChecked(),true)
  assert.equal(await c.locator('[data-clicked]').count(),1)
@@ -225,10 +232,12 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  const frame=c.frameLocator('iframe')
  c.on('dialog',d=>d.accept())
  await frame.getByText(/Сверьте все позиции/).waitFor({timeout:10000})
- assert.equal(await frame.locator('[name=goodName]').inputValue(),'Куртка')
- assert.equal(await frame.locator('[name=goodPriceValidatedByDeclaredCost]').inputValue(),useProfile?'200':'5000')
+ assert.equal(await frame.locator('[name=goodName]').first().inputValue(),useProfile?'Куртка':'Обувь')
+ assert.equal(await frame.locator('[name=goodPriceValidatedByDeclaredCost]').first().inputValue(),useProfile?'200':multi?'3000':'5000')
  assert.equal(await c.locator('#amount').innerText(),useProfile?'200 Br':'5000 ₽')
- assert.equal(await frame.locator('[name=goodWeight]').inputValue(),'1')
+ assert.equal(await frame.locator('[name=goodWeight]').first().inputValue(),useProfile?'1':'0,5')
+ if(multi)assert.equal(await frame.locator('[name=goodName]').nth(1).inputValue(),'Худи')
+ await frame.locator('[data-done]').waitFor({timeout:4000})
  assert.equal(new URL(c.url()).pathname,'/lkfl/delivery/')
  await c.getByText('Оформить заказ').click()
  await page.waitForFunction(()=>privatePost('ord_cdek').cdekJob?.number==='12345678901',null,{timeout:6000,polling:150})

@@ -19,11 +19,13 @@ async function cdekMessage(msg,sender,url,key){
     return true
   }
   if(msg.action==='cdekOpen'&&localCRM.has(url.origin+url.pathname)&&uuid(msg.id)){
+    if(msg.data.missingGoods||!msg.data.goods?.length)return false
     if(msg.resume){
       const existing=Object.entries(await session.get(null)).find(([k,t])=>/^tab\d+$/.test(k)&&t?.id===msg.id&&t.cdek)
       if(existing){
         const [k,t]=existing
         if(t.clicked||t.until<Date.now())return false
+        if(JSON.stringify(t.cdek.goods)!==JSON.stringify(msg.data.goods)||t.cdek.unit!==msg.data.unit)return false
         t.owner=sender.tab.id
         await session.set({[k]:t})
         await chrome.tabs.update(Number(k.slice(3)),{active:true})

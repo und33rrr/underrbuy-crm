@@ -3,6 +3,7 @@
  const pause=ms=>new Promise(r=>setTimeout(r,ms))
  const names=['goodName','goodCount','goodWeight','goodPriceValidatedByDeclaredCost']
  const fields=k=>[...document.querySelectorAll('input[name="'+k+'"]')].filter(e=>e.getClientRects().length)
+ const number=v=>Number(v?.replace(/\s/g,'').replace(',','.'))
  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set
  let offered=false
  const opened=new Set()
@@ -53,24 +54,29 @@
          for(const [j,value] of [x.name,x.count,x.weight,x.price].entries()){
            const field=fields(names[j])[i]
            if(!field||field.disabled||field.readOnly)throw Error()
-           if(field.value&&(j===0?field.value===value:Number(field.value.replace(',','.'))===value))continue
-           if(field.value&&(j===0||Number(field.value.replace(',','.'))!==0))throw Error()
+           if(field.value&&(j===0?field.value===value:number(field.value)===value))continue
+           if(field.value&&(j===0||number(field.value)!==0))throw Error()
            field.focus()
-           setter.call(field,String(value))
+           setter.call(field,j===2?String(value).replace('.',','):String(value))
            for(const type of ['input','change'])field.dispatchEvent(new Event(type,{bubbles:true}))
            field.blur()
            await pause(120)
-           if(j===0?field.value!==value:Number(field.value.replace(',','.'))!==value)throw Error()
+           if(j===0?field.value!==value:number(field.value)!==value)throw Error()
          }
        }
        if(fields('goodName').length!==goods.length)throw Error()
        btn.textContent='Сверьте все позиции и сумму перед продолжением'
        const dialog=fields('goodName')[0].closest('[role=dialog]')
-       const save=dialog&&[...dialog.querySelectorAll('button')].filter(el=>el.getClientRects().length&&el.innerText.trim()==='Сохранить'&&!el.disabled)
+       const goodsStep=dialog?.querySelector('h3')?.innerText.trim()==='Товары'
+       const save=dialog&&[...dialog.querySelectorAll('button')].filter(el=>el.getClientRects().length&&(el.innerText.trim()==='Сохранить'||goodsStep&&el.innerText.trim()==='Продолжить')&&!el.disabled)
        if(save?.length===1&&!dialog.querySelector('[aria-invalid=true],input:invalid,input[type=checkbox]')&&goods.every((x,i)=>[x.name,x.count,x.weight,x.price].every((v,j)=>{
          const val=fields(names[j])[i]?.value
-         return j?Number(val?.replace(',','.'))===v:val===v
-       })))save[0].click()
+         return j?number(val)===v:val===v
+       }))){
+         const active=await chrome.runtime.sendMessage({action:'cdekGoods'})
+         if(JSON.stringify(active)!==JSON.stringify(goods))throw Error()
+         save[0].click()
+       }
      }catch{btn.textContent='Остановлено. Проверьте каждую строку вручную.'}
    }
    await populate()

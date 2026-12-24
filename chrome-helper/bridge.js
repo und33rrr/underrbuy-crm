@@ -232,6 +232,7 @@ if(review){
 }
 document.documentElement.dataset.cdekHelper='3'
 document.documentElement.dataset.cdekResume='1'
+document.documentElement.dataset.cdekCustoms='1'
 window.dispatchEvent(new Event('cdek-connected'))
 document.addEventListener('click',async e=>{
   const button=e.target.closest?.('#cdekReview button[data-cdek-inputs]')
@@ -242,11 +243,23 @@ document.addEventListener('click',async e=>{
     const mode=senderChoice.value
     if(!mode)throw Error('Дождитесь загрузки отправителя')
     const resume=button.dataset.cdekResume
-    if(!confirm((resume?'Продолжайте только если ещё не нажимали «Оформить заказ».\n':'')+'Отправитель · '+senderChoice.selectedOptions[0].text+'\nСДЭК · MIN42 → '+g.address+' · '+g.name+' '+g.phone+'\n'+g.point.label+' · коробка '+g.box+' · Стандарт · платит получатель (+20%). Открыть форму? Сверьте оплату в СДЭК.'))return
+    if(g.missingGoods){
+      if(!button.dataset.customs)throw Error('Обновите CRM и проверьте состав для таможни')
+      const {goods,unit}=JSON.parse(button.dataset.customs)
+      Object.assign(g,{goods,unit,missingGoods:false})
+      delete g.unlisted
+    }
+    if(!g.goods?.length)throw Error('Нет товаров для таможни')
+    const currency=g.unit||'BYN'
+    const total=g.goods.reduce((sum,x)=>sum+x.count*Math.round(x.price*100),0)/100
+    const details=g.goods.map(x=>x.name+' · '+x.count+' шт. по '+x.weight+' кг и '+x.price+' '+currency).join('\n')
+    const declaration='\nПодтверждаете фактический состав, вес и стоимость?\n'+details+'\nИтого · '+total.toFixed(2)+' '+currency+'\n'
+    if(!confirm((resume?'Продолжайте только если ещё не нажимали «Оформить заказ».\n':'')+'Отправитель · '+senderChoice.selectedOptions[0].text+'\nСДЭК · MIN42 → '+g.address+' · '+g.name+' '+g.phone+'\n'+g.point.label+' · коробка '+g.box+' · Стандарт · платит получатель (+20%).'+declaration+'Открыть форму?'))return
     const id=resume||crypto.randomUUID()
     await edit(records=>{
       if(resume){
         if(g.id!==resume||g.track||g.number||!g.ids.length||g.ids.some(k=>JSON.stringify(records.get(k)?.cdekJob)!==button.dataset.cdekPreview))throw Error('Обновите список СДЭК')
+        for(const k of g.ids)records.get(k).cdekJob={...g,id}
         return
       }
       if([...records.values()].some(r=>r.cdekJob&&!r.cdekJob.track))throw Error('Сначала сверьте открытую отправку СДЭК')
