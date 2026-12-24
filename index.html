@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="theme-color" content="#ffffff">
   <title>UNDERBUY CRM</title>
-  <link rel="stylesheet" href="css/styles.css?v=ui3">
+  <link rel="stylesheet" href="css/styles.css?v=ui4">
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -20,6 +20,7 @@
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6H21M9 6V3H15V6M5 6 6 21H18L19 6M10 10V17M14 10V17"/></symbol>
     <symbol id="i-info" viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 11V16M12 8V8.1"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6 18 18M6 18 18 6"/></symbol>
+    <symbol id="i-calc" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 7h8M8 12h.2M12 12h.2M16 12h.2M8 16h.2M12 16h.2M16 16h.2"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12H20M12 4V20"/></symbol>
     <symbol id="i-minus" viewBox="0 0 24 24"><path d="M4 12H20"/></symbol>
   </svg>
@@ -29,6 +30,7 @@
     <a class="nav-item active" href="#dashboard" data-page="dashboard"><svg class="icon" aria-hidden="true"><use href="#i-dashboard"/></svg> Главная</a>
     <a class="nav-item" href="#orders" data-page="orders"><svg class="icon" aria-hidden="true"><use href="#i-orders"/></svg> Заказы</a>
     <a class="nav-item" href="#reviews" data-page="reviews"><svg class="icon" aria-hidden="true"><use href="#i-reviews"/></svg> Отзывы</a>
+    <a class="nav-item" href="#calculator" data-page="calculator"><svg class="icon" aria-hidden="true"><use href="#i-calc"/></svg><span>Калькулятор</span></a>
     <a class="nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg> Настройки</a>
     <div class="sidebar-footer">
       <span class="sync-status" role="status" id="syncStatus">Синхронизировано</span>
@@ -46,6 +48,7 @@
     <a class="bottom-nav-item" href="#reviews" data-page="reviews"><svg class="icon" aria-hidden="true"><use href="#i-reviews"/></svg>
       <span>Отзывы</span>
     </a>
+    <a class="bottom-nav-item" href="#calculator" data-page="calculator"><svg class="icon" aria-hidden="true"><use href="#i-calc"/></svg><span>Цены</span></a>
     <a class="bottom-nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
       <span>Настройки</span>
     </a>
@@ -242,6 +245,33 @@
 
       <div id="reviewsList"></div>
     </div>
+
+    <section class="page" id="page-calculator">
+      <div class="page-header"><h1>Цена для поста</h1><button class="btn" id="calcClear">Новый товар</button></div>
+      <div class="price-layout">
+        <div class="price-fields">
+          <label>Цена товара, ¥<input class="input" inputmode="decimal" id="calcCost" placeholder="Например, 150"></label>
+          <label>Вес, кг<input class="input" inputmode="decimal" id="calcKg" placeholder="От 0,1"></label>
+          <label>Наценка, BYN<input class="input" inputmode="decimal" id="calcMargin" value="40"></label>
+        </div>
+        <div class="price-result" aria-live="polite">
+          <div class="price-pair"><span>Беларусь<strong id="calcBYN">—</strong></span><span>Россия<strong id="calcRUB">—</strong></span></div>
+          <p id="calcHint"></p>
+          <button class="btn btn-full" id="calcCopy" disabled>Скопировать обе цены</button>
+        </div>
+        <details class="price-rates">
+          <summary>Тариф и курсы</summary>
+          <div class="price-fields">
+            <label>Доставка, $ за кг<input class="input" inputmode="decimal" id="calcRate" value="5,5"></label>
+            <label>Юаней за 1 $<input class="input" inputmode="decimal" id="calcUsd" value="6,75"></label>
+            <label>Юаней за 1 BYN наценки<input class="input" inputmode="decimal" id="calcMarkup" value="2,3"></label>
+            <label>BYN за 1 ¥ для клиента<input class="input" inputmode="decimal" id="calcBel" value="0,48"></label>
+            <label>RUB за 1 ¥ для клиента<input class="input" inputmode="decimal" id="calcRus" value="13,7"></label>
+          </div>
+          <p id="calcSave"></p><button class="btn" id="calcReset">Вернуть исходные курсы и тариф</button>
+        </details>
+      </div>
+    </section>
 
     <!-- Settings -->
     <div class="page" id="page-settings">
@@ -637,5 +667,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="js/config.js"></script>
   <script src="js/offices.js?v=ep8"></script><script src="js/shipping.js?v=ep14"></script><script src="js/cdek.js?v=ep16"></script><script src="js/app.js?v=ui1"></script>
+  <script src="js/calculator.js?v=1"></script>
 </body>
 </html>
