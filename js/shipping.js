@@ -5,7 +5,8 @@ function privatePost(id){return readPost().get(id)||{}}
 function writePost(records){localStorage.setItem(postKey,JSON.stringify([...records]))
   window.dispatchEvent(new Event('underrbuy-change'))
 }
-window.addEventListener('underrbuy-refresh',()=>renderOrders())
+window.addEventListener('underrbuy-change',rememberShipments)
+window.addEventListener('underrbuy-refresh',()=>{rememberShipments();renderOrders()})
 function storeAddress(id,field){
   const records=readPost(), record=records.get(id)||{}
   if(record.parcel&&!record.euTrack) throw Error('Посылка в очереди')
@@ -19,7 +20,7 @@ function localRows(){
   const records=readPost()
   return state.orders.map(({post,parcel,euTrack,cdekJob,cdekText,cdekOptions,...o})=>({...o,...records.get(o.id)}))
 }
-window.addEventListener('storage',e=>{if(e.key===postKey) renderOrders()})
+window.addEventListener('storage',e=>{if(e.key===postKey){rememberShipments();renderOrders()} else if(e.key===shipmentTimeKey)renderShipmentHistory(readPost())})
 const selectionKey='underrbuy.shipping.selection.v1'
 const chosen=new Set(), cdekChosen=new Set()
 let visibleOrders=null
@@ -309,9 +310,8 @@ function pending(rows) {
 function amount(p){return p.due?(p.due/100).toFixed(2)+' BYN':'без наложенного'}
 function refreshPost(filtered) {
   const handles=new Map(state.orders.map(o=>[o.id,o.telegram]))
-  const done=new Map()
-  for(const {parcel:p,euTrack:t} of localRows())if(p&&t)done.set(p.id,[p.products.join(', '),p.ids.map(id=>handles.get(id)).filter(Boolean).join(', '),'Европочта',t,'Оформлено'].join(' · '))
   const records=readPost()
+  renderShipmentHistory(records)
   let changed=false
   for(const set of [chosen,cdekChosen])for(const id of set){
     if(records.get(id)?.cdekJob||records.get(id)?.parcel||records.get(id)?.euTrack){set.delete(id);changed=true}
@@ -329,8 +329,7 @@ function refreshPost(filtered) {
     `<div class="card">${esc(p.products.join(', ')+' · '+p.ids.map(id=>handles.get(id)).filter(Boolean).join(', '))}<br>${esc([p.name,p.phone,p.address,'ОПС №'+p.office].join(' · '))}<br>
     Минск №554 → №${esc(p.office)} · 1 кг · 11×11×11 см · оплата по настройке сайта, в отделении попросите оплату получателем · ${amount(p)}<br>
     ${['queued','paused','processing','login','ready','submitting'].includes(p.status)?'Задание в очереди · см. панель помощника':p.started?'Статус неизвестен. Сверьте историю Европочты. <input class="input" readonly placeholder="Трек из помощника" id="ep-'+p.id+'"> <button class="btn" onclick="finishPost('+i+')">Внести подтверждённый трек</button>':
-    '<button class="btn" onclick="openPost('+i+')">Вручную · скопировать и открыть Европочту</button> <button class="btn" onclick="cancelPost('+i+')">Убрать</button>'}</div>`).join('')+
-    (done.size?'<details class="card"><summary>Оформлено · '+done.size+'</summary>'+[...done.values()].reverse().map(esc).join('<br>')+'</details><button class="btn" onclick="exportPost()">TXT всех подтверждённых</button>':'')
+    '<button class="btn" onclick="openPost('+i+')">Вручную · скопировать и открыть Европочту</button> <button class="btn" onclick="cancelPost('+i+')">Убрать</button>'}</div>`).join('')
 }
 async function changePost(fn) {
   try {
@@ -419,3 +418,92 @@ window.addEventListener('underrbuy-launch',async e=>{
     },true)
   }))window.dispatchEvent(new CustomEvent('underrbuy-ready',{detail:run}))
 })
+
+// Keep receipt times outside carrier records: the helper compares whole jobs
+// before resuming them. Never date a historical record simply on page load.
+function shipmentGroups(records, orders) {
+  const groups = {ep:new Map(), cdek:new Map()}
+  for (const order of orders) {
+    const row = records.get(order.id)
+    if (!row) continue
+    for (const carrier of ['ep','cdek']) {
+      const job = carrier==='ep' ? row.parcel : row.cdekJob
+      const track = carrier==='ep' ? row.euTrack : job?.track
+      const number = carrier==='cdek' && job?.number
+      if (!track && !number) continue
+      const key = carrier + ':' + (job?.id || track || number)
+      if (!groups[carrier].has(key)) {
+        groups[carrier].set(key, {
+          key, track, number, parcelId:job?.id, products:[], handles:new Set(),
+          at:carrier==='ep' && Number.isSafeInteger(job?.startedAt) ? job.startedAt : 0
+        })
+      }
+      const entry = groups[carrier].get(key)
+      entry.products.push(order.product)
+      if (order.telegram) entry.handles.add(order.telegram)
+    }
+  }
+  return groups
+}
+
+const shipmentTimeKey = 'underrbuy.shipping.received.v1'
+function shipmentTimes() {
+  try { return new Map(JSON.parse(localStorage.getItem(shipmentTimeKey)||'[]')) }
+  catch { return new Map() }
+}
+let knownShipments
+function rememberShipments() {
+  const times = shipmentTimes()
+  const records = readPost()
+  const groups = shipmentGroups(records, Array.from(records.keys(),id=>({id})))
+  const current = new Set()
+  let changed = false
+  for (const list of Object.values(groups)) for (const item of list.values()) {
+    current.add(item.key)
+    if (knownShipments && !knownShipments.has(item.key) && !times.has(item.key) && !item.at) {
+      times.set(item.key,Date.now())
+      changed = true
+    }
+  }
+  knownShipments = current
+  if (changed) {
+    try { localStorage.setItem(shipmentTimeKey,JSON.stringify([...times])) }
+    catch { console.warn('Не удалось сохранить время заявки') }
+  }
+}
+let historyCarrier = 'ep'
+let historyGroups = {ep:[],cdek:[]}
+function renderShipmentHistory(records) {
+  const times = shipmentTimes()
+  const groups = shipmentGroups(records,state.orders)
+  for (const carrier of ['ep','cdek']) {
+    historyGroups[carrier] = [...groups[carrier].values()]
+    for (const item of historyGroups[carrier]) item.at ||= times.get(item.key) || 0
+  }
+  document.getElementById('shipmentCount').textContent = historyGroups.ep.length + historyGroups.cdek.length
+  showShipments()
+}
+function showShipments(carrier=historyCarrier) {
+  historyCarrier = carrier
+  const ep = carrier==='ep'
+  for (const [id,label,key] of [['historyEp','Европочта','ep'],['historyCdek','СДЭК','cdek']]) {
+    const button = document.getElementById(id)
+    button.textContent = label+' · '+historyGroups[key].length
+    button.setAttribute('aria-pressed',String(carrier===key))
+  }
+  const direction = document.getElementById('shipmentSort').value==='asc' ? 1 : -1
+  const list = [...historyGroups[carrier]].sort((a,b)=>
+    Number(!a.at)-Number(!b.at) || direction*(a.at-b.at))
+  document.getElementById('historyExport').hidden = !ep || !list.some(x=>x.parcelId)
+  document.getElementById('shipmentHint').textContent = ep
+    ? 'По началу оформления или записи ручного трека · Минск'
+    : 'По получению номера в CRM · Минск'
+  const format = new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Minsk',dateStyle:'short',timeStyle:'medium'})
+  document.getElementById('shipmentRows').innerHTML = list.map(item=>
+    `<div class="shipment-row"><time>${item.at?format.format(item.at):'Без даты'}</time>
+      <div><strong>${esc(item.products.join(', '))}</strong><div>${esc([...item.handles].join(', '))}</div></div>
+      <div>${item.track ? `<button class="btn" onclick="navigator.clipboard.writeText(this.textContent)">${esc(item.track)}</button>` : '№ '+esc(item.number)+' · ждём трек'}</div></div>`
+  ).join('') || '<p>Оформленных заявок пока нет</p>'
+}
+
+if (typeof localStorage!=='undefined') rememberShipments()

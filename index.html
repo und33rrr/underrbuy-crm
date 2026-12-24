@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="theme-color" content="#ffffff">
   <title>UNDERBUY CRM</title>
-  <link rel="stylesheet" href="css/styles.css?v=ui1">
+  <link rel="stylesheet" href="css/styles.css?v=ui2">
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -172,6 +172,21 @@
         <h1>Заказы</h1>
         <button class="btn" onclick="openModal('newOrder')"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Новый заказ</button>
       </div>
+
+      <details id="shipmentHistory" class="shipment-history">
+        <summary>Оформленные заявки <span id="shipmentCount"></span></summary>
+        <div class="shipment-controls">
+          <button type="button" class="btn" aria-pressed="true" id="historyEp" onclick="showShipments('ep')">Европочта</button>
+          <button type="button" class="btn" aria-pressed="false" id="historyCdek" onclick="showShipments('cdek')">СДЭК</button>
+          <select class="select" id="shipmentSort" aria-label="Порядок заявок" onchange="showShipments()">
+            <option value="asc">Сначала первые</option>
+            <option value="desc">Сначала новые</option>
+          </select>
+        </div>
+        <p id="shipmentHint"></p>
+        <div id="shipmentRows"></div>
+        <button type="button" id="historyExport" class="btn" onclick="exportPost()">TXT всех подтверждённых · Европочта</button>
+      </details>
 
       <div class="filters">
         <label class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="text" class="input" id="orderSearch" aria-label="Поиск по названию, Telegram или трек-номеру" placeholder="Товар, Telegram или трек"></label>
@@ -612,6 +627,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="js/config.js"></script>
-  <script src="js/offices.js?v=ep8"></script><script src="js/shipping.js?v=ep12"></script><script src="js/cdek.js?v=ep16"></script><script src="js/app.js?v=ui1"></script>
+  <script src="js/offices.js?v=ep8"></script><script src="js/shipping.js?v=ep13"></script><script src="js/cdek.js?v=ep16"></script><script src="js/app.js?v=ui1"></script>
 </body>
 </html>

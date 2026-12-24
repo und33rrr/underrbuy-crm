@@ -351,3 +351,22 @@ details[open] summary {margin-bottom:8px;color:var(--black)}
   .modal.active {max-height:var(--visible-height,100dvh)}
   .modal-header,.modal-body>.btn-full:last-child {position:static}
 }
+
+.shipment-history {border:1px solid var(--line);border-radius:var(--radius);margin:0 0 14px;padding:0 14px;font-size:13px}
+.shipment-history summary {cursor:pointer;padding:12px 0;font-weight:600}
+#shipmentCount {margin-left:6px;color:var(--muted)}
+.shipment-controls {display:flex;gap:6px;flex-wrap:wrap}
+.shipment-controls .select {width:auto;margin-left:auto}
+.shipment-controls [aria-pressed=false] {background:var(--soft);color:var(--black)}
+.shipment-history p,.shipment-row time {color:var(--muted);font-size:12px}
+.shipment-history p {margin:10px 0}
+#shipmentRows {max-height:48vh;overflow:auto;overscroll-behavior:contain}
+.shipment-row {border-top:1px solid var(--line);padding:10px 0;display:grid;align-items:center;gap:12px;grid-template-columns:145px 1fr auto}
+.shipment-row .btn {background:var(--soft);color:var(--black);white-space:normal;max-width:100%}
+#historyExport {margin:10px 0}
+#historyExport[hidden] {display:none}
+@media(max-width:680px){
+  .shipment-controls .btn {flex:1;padding:0 6px}
+  .shipment-controls .select {width:100%}
+  .shipment-row {grid-template-columns:1fr;gap:5px}
+}
