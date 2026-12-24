@@ -14,12 +14,12 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  let history=0,calculators=0,repeat=false
  await context.route('**/*',route=>{
    const u=new URL(route.request().url())
-   if(u.origin==='https://international-order-fields.cdek.ru')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<div role="dialog"><input name="goodName"><input name="goodCount"><input name="goodWeight"><input name="goodPriceValidatedByDeclaredCost"></div>'})
+   if(u.origin==='https://international-order-fields.cdek.ru')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<button onclick="this.hidden=true;this.nextElementSibling.hidden=false">Грузоместа</button><button hidden onclick="this.hidden=true;this.nextElementSibling.hidden=false">Товары</button><div hidden role="dialog"><input name="goodName"><input name="goodCount"><input name="goodWeight"><input name="goodPriceValidatedByDeclaredCost"></div>'})
    if(u.origin==='https://my.cdek.by')return route.fulfill({contentType:'text/html; charset=utf-8',body:`
      <svg role="button" width="18" height="18"></svg>
      <input role="combobox"><div role="option"><button>MIN42 Ложинская</button></div>
      <input id="phone" value="sender"><input id="fio" value="Отправитель">
-     <input role="combobox" id="dest"><input id="phone"><input id="fio">
+     <input role="combobox" id="dest"><input id="phone" value="${useProfile?'':'+79000000000'}"><input id="fio" value="${useProfile?'':'Тестов Иван Иванович'}">
      <button>200 Br</button>
      <label><input type="checkbox" id="desktop-payer-receiver">Оплатит получатель</label>
      <button id="sizes" onclick="document.querySelector('dialog').showModal()">Указать размеры посылки</button>
@@ -28,8 +28,8 @@ const useProfile=process.env.CDEK_PROFILE==='1'
      <div role="option">Пункт СДЭК MOS2<br>ул. Тестовая, 12<br>Другой город</div>
      <div role="button" onclick="this.classList.add('border-primary-600');this.dataset.clicked=1"><p>Стандарт</p></div>
      <div role="button" onclick="document.body.dataset.bad=1"><p>Быстро</p></div>
-     <button onclick="history.pushState({},'','/lkfl/order/12345678901/');this.textContent='Заказ №12345678901'">Оформить заказ</button>
-     <iframe src="https://international-order-fields.cdek.ru/modal/test"></iframe>`})
+     <button onclick="history.pushState({},'','/lkfl/order/12345678901/');this.nextElementSibling.remove();this.textContent='Заказ №12345678901'">Оформить заказ</button>
+     <div role="button" onclick="this.nextElementSibling.src='https://international-order-fields.cdek.ru/modal/test'">Черновик</div><iframe></iframe>`})
    if(u.origin==='http://127.0.0.1:8765'){
      const file=path.join(root,u.pathname==='/'?'index.html':u.pathname)
      if(fs.existsSync(file))return route.fulfill({path:file})
@@ -211,8 +211,9 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  assert.equal(await c.locator('body[data-bad]').count(),0)
  const frame=c.frameLocator('iframe')
  c.on('dialog',d=>d.accept())
- await frame.getByText(/Заполнить из CRM/).click({timeout:6000})
- await frame.getByText(/Сверьте все позиции/).waitFor({timeout:4000})
+ await frame.getByText(/Сверьте все позиции/).waitFor({timeout:10000})
+ assert.equal(await frame.locator('[name=goodName]').inputValue(),'Куртка')
+ assert.equal(await frame.locator('[name=goodPriceValidatedByDeclaredCost]').inputValue(),'200')
  assert.equal(await frame.locator('[name=goodWeight]').inputValue(),'1')
  assert.equal(new URL(c.url()).pathname,'/lkfl/delivery/')
  await c.getByText('Оформить заказ').click()

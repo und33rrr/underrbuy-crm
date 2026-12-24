@@ -5,23 +5,34 @@
  const fields=k=>[...document.querySelectorAll('input[name="'+k+'"]')].filter(e=>e.getClientRects().length)
  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set
  let offered=false
+ const opened=new Set()
  const timer=setInterval(async()=>{
-   if(offered||!fields('goodName').length)return
+   if(offered)return
    offered=true
    const goods=await chrome.runtime.sendMessage({action:'cdekGoods'})
    if(!goods?.length){offered=false;return}
+   if(!fields('goodName').length){
+     for(const title of ['Товары','Грузоместа']){
+       const hits=[...document.querySelectorAll('button,[role=button],[role=tab],h2,h3,p,span,div')].filter(el=>el.getClientRects().length&&el.innerText.trim()===title)
+       const leaf=hits.filter(el=>!hits.some(other=>other!==el&&el.contains(other)))
+       if(leaf.length!==1)continue
+       if(!opened.has(title)){opened.add(title);leaf[0].click()}
+       break
+     }
+     offered=false
+     return
+   }
    clearInterval(timer)
    const btn=document.createElement('button')
    btn.type='button'
    btn.style='padding:10px;border:1px solid green;color:green;background:white'
    const sum=goods.reduce((s,x)=>s+x.count*Math.round(x.price*100),0)/100
-   btn.textContent='Заполнить из CRM · '+goods.length+' поз. · '+sum+' Br · сверьте валюту и ценность'
    ;(fields('goodName')[0].closest('[role=dialog],form')||document.body).prepend(btn)
-   btn.onclick=async e=>{
-     if(!e.isTrusted)return
-     if(!confirm('Подтверждаете фактический состав, вес и стоимость в Br? Сумма должна совпадать с объявленной ценностью.\n'+goods.map(x=>x.name+' · '+x.count+' шт. × '+x.weight+' кг × '+x.price+' Br за штуку').join('\n')))return
-     btn.disabled=true
+   btn.disabled=true
+   btn.textContent='Переношу товары из CRM · '+sum+' Br'
+   async function populate(){
      try{
+       if(fields('goodName').length>goods.length)throw Error()
        for(let i=0;i<goods.length;i++){
          if(fields('goodName').length<=i){
            const add=[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Добавить товар')
@@ -32,7 +43,9 @@
          const x=goods[i]
          for(const [j,value] of [x.name,x.count,x.weight,x.price].entries()){
            const field=fields(names[j])[i]
-           if(!field||field.disabled||field.readOnly||field.value&&field.value!==String(value))throw Error()
+           if(!field||field.disabled||field.readOnly)throw Error()
+           if(field.value&&(j===0?field.value===value:Number(field.value.replace(',','.'))===value))continue
+           if(field.value&&(j===0||Number(field.value.replace(',','.'))!==0))throw Error()
            field.focus()
            setter.call(field,String(value))
            for(const type of ['input','change'])field.dispatchEvent(new Event(type,{bubbles:true}))
@@ -45,6 +58,7 @@
        btn.textContent='Сверьте все позиции и сумму перед продолжением'
      }catch{btn.textContent='Остановлено. Проверьте каждую строку вручную.'}
    }
+   await populate()
  },700)
  setTimeout(()=>clearInterval(timer),1800000)
 })()

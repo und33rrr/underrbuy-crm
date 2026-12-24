@@ -12,7 +12,7 @@
    const timer=setInterval(async()=>{
      const number=location.pathname.match(/^\/lkfl\/order\/(\d{8,20})\/?$/)?.[1]
      if(!number||busy)return
-     const text=document.body.innerText
+     const text=document.body.innerText.replace(panel.innerText,'')
      if(!text.includes(number)||/черновик|отмен[её]н/i.test(text))return
      const matches=[...text.matchAll(/(?:номер накладной|накладная|трек[- ]номер|номер для отслеживания)\s*[:№–-]?\s*(\d{8,20})\b/gi)]
      const track=matches.length===1?matches[0][1]:undefined
@@ -84,7 +84,13 @@
  const payer=()=>document.querySelector('#desktop-payer-receiver')
  const rightBox=()=>controls().some(el=>label(el).replace(/\s+/g,' ').startsWith('Место 1 Коробка '+d.box+' до '))
  const endpoint=()=>route()&&norm(route())===norm(d.point.city+', '+d.point.street)
- const valid=()=>endpoint()&&rightBox()&&payer()?.checked&&tariffs().length===1&&selected(tariffs()[0])&&verifyRecipient()
+ const total=(d.goods||[]).reduce((s,x)=>s+Math.round(x.price*100)*x.count,0)
+ function amountMatches(){
+   if(!d.goods?.length)return true
+   const amounts=controls().map(b=>label(b).replace(/\s/g,'')).filter(v=>/^\d+(?:[.,]\d{1,2})?Br$/.test(v))
+   return amounts.length===1&&Math.round(parseFloat(amounts[0].replace(',','.'))*100)===total
+ }
+ const valid=()=>endpoint()&&(!verified||route()===verified&&amountMatches())&&rightBox()&&payer()?.checked&&tariffs().length===1&&selected(tariffs()[0])&&verifyRecipient()
  const only=(items)=>items.length===1?items[0]:null
  async function packageOrder(){
    if(!endpoint())throw Error('Адрес ПВЗ изменился. Сверьте пункт вручную.')
@@ -125,6 +131,7 @@
  async function standard(){
    const current=++revision
    verified=''
+   await chrome.runtime.sendMessage({action:'cdekVerified',ok:false})
    info.textContent=summary+'Проверяю тариф после выбора ПВЗ…'
    await pause(900)
    try{await packageOrder()}catch(err){info.textContent=summary+err.message;return}
@@ -145,20 +152,15 @@
    if(current!==revision)return
    if(route()!==dest||!valid()||tariffs().length!==1||!selected(tariffs()[0]))return stop('Выбор «Стандарт» не подтверждён.')
    if(!verifyRecipient())return stop('Сверьте ФИО и телефоны отправителя и получателя.')
-   if(d.goods?.length){
-     const total=d.goods.reduce((s,x)=>s+Math.round(x.price*100)*x.count,0)
-     const amounts=controls().map(b=>label(b).replace(/\s/g,'')).filter(v=>/^\d+(?:[.,]\d{1,2})?Br$/.test(v))
-     if(amounts.length!==1||Math.round(parseFloat(amounts[0].replace(',','.'))*100)!==total)
-       return stop('Укажите объявленную ценность '+(total/100).toFixed(2)+' Br и повторите проверку.')
-   }
+   if(!amountMatches())return stop('Укажите объявленную ценность '+(total/100).toFixed(2)+' Br и повторите проверку.')
    verified=dest
    await chrome.runtime.sendMessage({action:"cdekVerified",ok:true})
    info.textContent=summary+'Стандарт · коробка '+d.box+' · получатель +20%. Сверьте ПВЗ, итоговую сумму и плательщика. Оформление вручную.'
  }
  info.textContent=summary+'Проверяю форму…'
  try{
-   await query(()=>boxes().length===2&&find('input[id=fio]').length===2&&find('input[id=phone]').length===2&&emptySize())
-   if(!emptySize())throw Error('Размеры уже заданы или форма изменилась. Упаковка не изменена.')
+   await query(()=>boxes().length===2&&find('input[id=fio]').length===2&&find('input[id=phone]').length===2&&(emptySize()||rightBox()))
+
    if(boxes()[0].value&&!/Ложинская, 20, оф\.\s*118/i.test(boxes()[0].value))throw Error('В форме другой отправитель или ПВЗ. Проверьте вручную.')
    if(!boxes()[0].value){
      fill(boxes()[0],'Минск, ул. Ложинская, 20, оф.118')
@@ -167,7 +169,11 @@
      await query(()=>/Ложинская, 20, оф\.\s*118/i.test(boxes()[0]?.value))
    }
    const name=find('input[id=fio]'),phone=find('input[id=phone]')
-   if(name.length!==2||phone.length!==2||name[1].value||phone[1].value.replace(/\D/g,'').length>3||boxes()[1].value)throw Error('Сверьте заполненные поля вручную.')
+   if(name.length!==2||phone.length!==2)throw Error('Поля получателя недоступны.')
+   const digits=phone[1].value.replace(/\D/g,'')
+   if(name[1].value.trim()&&name[1].value.trim()!==d.name)throw Error('В бланке другое ФИО получателя. Проверьте вручную.')
+   if(digits.length>3&&digits!==d.phone.slice(1))throw Error('В бланке другой телефон получателя. Проверьте вручную.')
+   if(boxes()[1].value.trim()&&!endpoint())throw Error('В бланке другой адрес получателя. Проверьте ПВЗ.')
    if(d.from){
      if(name[0].value.trim()!==d.from.name)fill(name[0],d.from.name)
      if(phone[0].value.replace(/\D/g,'')!==d.from.phone.slice(1))fill(phone[0],d.from.phone)
@@ -175,19 +181,34 @@
      await pause(450)
      if(!senderMatches())throw Error('СДЭК не принял данные отправителя. Остановлено без отправки.')
    }
-   fill(name[1],d.name)
-   fill(phone[1],d.phone)
+   if(!name[1].value.trim())fill(name[1],d.name)
+   if(digits!==d.phone.slice(1))fill(phone[1],d.phone)
+   phone[1].blur()
    info.textContent=summary+'Выберите пункт СДЭК в списке. Тариф «Стандарт» проверяется после выбора.'
    const button=document.createElement('button')
    button.type='button'
    button.textContent='Проверить поля получателя и тариф'
-   button.onclick=standard
    panel.append(button)
-   fill(boxes()[1],d.code)
-   const hit=await query(()=>only(points().filter(p=>p.code===d.code&&norm(p.street)===norm(d.point.street)&&norm(p.city)===norm(d.point.city))))
-   ;(hit.el.querySelector('button')||hit.el).click()
-   await query(endpoint)
-   await standard()
+   async function prepare(){
+     button.disabled=true
+     try{
+       if(!endpoint()){
+         if(boxes()[1].value&&!([d.code,d.address].includes(boxes()[1].value)))throw Error('Сверьте ПВЗ получателя.')
+         fill(boxes()[1],d.code)
+         const hit=await query(()=>only(points().filter(p=>p.code===d.code&&norm(p.street)===norm(d.point.street)&&norm(p.city)===norm(d.point.city))))
+         ;(hit.el.querySelector('button')||hit.el).click()
+         await query(endpoint)
+       }
+       await standard()
+       if(!verified)return
+       if(!d.goods?.length){info.textContent+=' Товары не указаны в CRM. Заполните состав вручную.';return}
+       const draft=only(controls().filter(b=>label(b)==='Черновик'))
+       if(draft&&valid())draft.click()
+       info.textContent+=' Проверьте черновик → Грузоместа → Товары. Если окно не открылось, откройте его вручную.'
+     }catch(err){info.textContent=summary+err.message+' Повторите проверку.'}
+     finally{button.disabled=false}
+   }
+   button.onclick=prepare
    let clicked=false
    document.addEventListener('click',e=>{
      if(e.isTrusted&&label(e.target.closest('button'))==='Оформить заказ'&&verified&&valid()){
@@ -196,6 +217,7 @@
        receipt()
      }
    },true)
+   await prepare()
    const timer=setInterval(()=>{
      if(verified&&!clicked&&!valid()){
        verified=''
