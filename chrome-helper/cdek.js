@@ -69,14 +69,28 @@
  if(d.lookup){
    let choices=[],error=''
    try{
-     await query(()=>boxes().length===2)
-     if(boxes()[1].value)throw Error('Проверьте адрес в кабинете СДЭК')
+     const field=await query(()=>boxes().length===2&&boxes()[1])
+     // CDEK restores its last draft even on a newly opened search tab.
+     // Request fresh suggestions without clicking or saving any destination.
+     if(field.value)fill(field,'')
+     await pause(250)
      fill(boxes()[1],d.lookup)
      await pause(900)
-     await query(()=>points().length)
+     const current=()=>boxes()[1]?.value.trim()===d.lookup.trim()
+     if(!current()){
+       fill(boxes()[1],'')
+       await pause(250)
+       fill(boxes()[1],d.lookup)
+       await pause(900)
+     }
+     for(let i=0;i<32&&current()&&!points().length;i++)await pause(250)
      await pause(500)
-     choices=points().map(({el,...point})=>point)
-   }catch{error='Пункты не найдены. Проверьте вход в СДЭК, укажите город, улицу и дом.'}
+     if(!current())error='СДЭК восстановил прежний адрес. Нажмите «Обновить список ПВЗ».'
+     else{
+       choices=points().map(({el,...point})=>point)
+       if(!choices.length)error='Нет подсказок ПВЗ для этого адреса. Попробуйте город, улицу и дом без номера офиса.'
+     }
+   }catch{error=boxes().length===2?'Поле адреса СДЭК недоступно. Повторите поиск.':'Не загрузилась форма СДЭК. Проверьте вход в кабинет.'}
    panel.remove()
    await chrome.runtime.sendMessage({action:'cdekPoints',token:d.token,points:choices,error})
    return

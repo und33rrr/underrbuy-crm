@@ -19,14 +19,15 @@ const useProfile=process.env.CDEK_PROFILE==='1'
      <svg role="button" width="18" height="18"></svg>
      <input role="combobox"><div role="option"><button>MIN42 Ложинская</button></div>
      <input id="phone" value="sender"><input id="fio" value="Отправитель">
-     <input role="combobox" id="dest"><input id="phone" value="${useProfile?'':'+79000000000'}"><input id="fio" value="${useProfile?'':'Тестов Иван Иванович'}">
+     <input role="combobox" id="dest" value="${useProfile?'':'Москва, ул. Тверская, 9, стр.7, оф.7'}" oninput="if(!this.value)this.dataset.cleared=1;document.querySelector('#hits').hidden=!(this.value&&(this.dataset.cleared||!this.defaultValue))"><input id="phone" value="${useProfile?'':'+79000000000'}"><input id="fio" value="${useProfile?'':'Тестов Иван Иванович'}">
      <button id="amount" onclick="document.querySelector('#valueEditor').showModal()">${useProfile?'200 Br':'999 ₽'}</button>
      <dialog role="dialog" id="valueEditor">Ценная посылка ₽<input><button onclick="document.querySelector('#amount').innerText=this.previousElementSibling.value+' ₽';this.parentElement.close()">Сохранить</button></dialog>
      <label><input type="checkbox" id="desktop-payer-receiver">Оплатит получатель</label>
      <button id="sizes" onclick="document.querySelector('dialog:not(#valueEditor)').showModal()">Указать размеры посылки</button>
      <dialog role="dialog"><button onclick="this.nextElementSibling.disabled=false">Коробка M до 5 кг</button><button disabled onclick="document.querySelector('#sizes').textContent='Место 1 Коробка M до 5 кг';this.parentElement.close()">Сохранить</button></dialog>
-     <div role="option"><button onclick="document.querySelector('#dest').value='Москва, ул. Тестовая, 12'">Пункт СДЭК MOS1<br>ул. Тестовая, 12<br>Москва</button></div>
-     <div role="option">Пункт СДЭК MOS2<br>ул. Тестовая, 12<br>Другой город</div>
+     <div id="hits" hidden><div role="option">ул Тверская, д 9, стр 7 г Москва</div>
+     <div role="option"><button onclick="document.querySelector('#dest').value='Москва, ул. Тверская, 9, стр.7, оф.7'">Пункт СДЭК MSK205<br>ул. Тверская, 9, стр.7, оф.7<br>Москва</button></div>
+     ${useProfile?'<div role="option">Пункт СДЭК MOS2<br>ул. Тверская, 9, стр.7, оф.7<br>Другой город</div>':''}</div>
      <div role="button" onclick="this.classList.add('border-primary-600');this.dataset.clicked=1"><p>Стандарт</p></div>
      <div role="button" onclick="document.body.dataset.bad=1"><p>Быстро</p></div>
      <button onclick="history.pushState({},'','/lkfl/order/12345678901/');this.nextElementSibling.remove();this.textContent='Заказ №12345678901'">Оформить заказ</button>
@@ -179,13 +180,14 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  assert.deepEqual(await page.evaluate(()=>state.orders.map(o=>o.trackNumber)),['CN1','CN2'])
  }
  await page.evaluate(()=>{
-   document.getElementById('orderCdek').value='Тестов Иван Иванович\n+79000000000\nРоссия, Москва, ул. Тестовая, 12'
+   document.getElementById('orderCdek').value='Тестов Иван Иванович\n+79000000000\nМосква, ул. Тверская, 9, стр.7, оф.7'
    document.querySelector('#orderCdek').dispatchEvent(new Event('input'))
  })
- await page.waitForFunction(()=>document.querySelectorAll('#orderCdekOptions button').length===2,null,{timeout:10000})
+ await page.waitForFunction(profile=>profile?document.querySelectorAll('#orderCdekOptions button').length===2:document.querySelector('#orderCdekOptions').textContent.includes('Выбран · Пункт СДЭК MSK205'),useProfile,{timeout:15000})
  await page.evaluate(profile=>{
    document.querySelector('#orderCdekUnit').value=profile?'BYN':'RUB'
-   document.querySelector('#orderCdekOptions button').click()
+   if(profile)document.querySelector('#orderCdekOptions button').click()
+   if(readCdekOptions('orderCdek').point.code!=='MSK205')throw Error('Wrong CDEK point')
    document.querySelector('#orderCdekBox').value='M'
    document.querySelector('#orderCdekGoods').value='Куртка | 1 | 1 | 5000'
    document.querySelector('#orderCdekRate').value='4'
@@ -207,7 +209,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  const c=await delivery
  await c.getByText('Проверить поля получателя').waitFor({timeout:8000})
  await c.getByText(/Стандарт · коробка M/).waitFor({timeout:8000})
- assert.deepEqual(await c.locator('input').evaluateAll(els=>els.filter(e=>!e.closest('dialog')).slice(0,6).map(e=>e.value)),['Минск, ул. Ложинская, 20, оф.118',useProfile?'sender':'+375290000000',useProfile?'Отправитель':'Тестова Анна Ивановна','Москва, ул. Тестовая, 12','+79000000000','Тестов Иван Иванович'])
+ assert.deepEqual(await c.locator('input').evaluateAll(els=>els.filter(e=>!e.closest('dialog')).slice(0,6).map(e=>e.value)),['Минск, ул. Ложинская, 20, оф.118',useProfile?'sender':'+375290000000',useProfile?'Отправитель':'Тестова Анна Ивановна','Москва, ул. Тверская, 9, стр.7, оф.7','+79000000000','Тестов Иван Иванович'])
  assert.equal(await c.locator('#desktop-payer-receiver').isChecked(),true)
  assert.equal(await c.locator('[data-clicked]').count(),1)
  assert.equal(await c.locator('body[data-bad]').count(),0)
