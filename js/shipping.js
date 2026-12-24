@@ -394,12 +394,13 @@ async function finishPost(i){
     updateParcel(rows,p,o=>{o.euTrack=track;o.parcel.status='created';o.parcel.matches=[]})
   })) exportPost(p.batch)
 }
-function exportPost(batch){
+function exportPost(batch, parcelIds){
   const lines=new Map()
   for(const {parcel:p,euTrack:t} of localRows()) if(t&&p&&(!batch||batch===p.batch))
     lines.set(p.id,[p.products.join(', '),'Европочта',t,'Оформлено'].map(x=>x.replace(/\s+/g,' ')).join(' | '))
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([[...lines.values()].join('\r\n')],{type:'text/plain;charset=utf-8'}))
+  const output=parcelIds ? parcelIds.filter(id=>lines.has(id)).map(id=>lines.get(id)) : [...lines.values()]
+  a.href=URL.createObjectURL(new Blob([output.join('\r\n')],{type:'text/plain;charset=utf-8'}))
   a.download='Европочта-'+Date.now()+'.txt'
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
@@ -480,21 +481,51 @@ function renderShipmentHistory(records) {
     historyGroups[carrier] = [...groups[carrier].values()]
     for (const item of historyGroups[carrier]) item.at ||= times.get(item.key) || 0
   }
-  document.getElementById('shipmentCount').textContent = historyGroups.ep.length + historyGroups.cdek.length
   showShipments()
+}
+
+// Empty selection follows the Minsk calendar even when the tab stays open.
+const shipmentCalendar = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Minsk'})
+let selectedShipmentDay = ''
+let visibleParcelIds = []
+let lastShipmentToday = ''
+function selectShipmentDay(value='') {
+  const today = shipmentCalendar.format(Date.now())
+  selectedShipmentDay = value==='all' || value<today ? value : ''
+  showShipments()
+}
+function shiftShipmentDay(delta) {
+  const date = new Date(document.getElementById('shipmentDate').value+'T00:00:00Z')
+  date.setUTCDate(date.getUTCDate()+delta)
+  selectShipmentDay(date.toISOString().slice(0,10))
+}
+function shipmentsForDay(items, day) {
+  return items.filter(item=>day==='all' || (item.at && shipmentCalendar.format(item.at)===day))
 }
 function showShipments(carrier=historyCarrier) {
   historyCarrier = carrier
   const ep = carrier==='ep'
+  const today = lastShipmentToday = shipmentCalendar.format(Date.now())
+  const day = selectedShipmentDay || today
+  const input = document.getElementById('shipmentDate')
+  input.max = today
+  input.value = day==='all' ? today : day
+  document.getElementById('shipmentNext').disabled = input.value===today
+  document.getElementById('shipmentToday').setAttribute('aria-pressed',String(day===today))
+  document.getElementById('shipmentAll').setAttribute('aria-pressed',String(day==='all'))
+  const groups = {ep:shipmentsForDay(historyGroups.ep,day),cdek:shipmentsForDay(historyGroups.cdek,day)}
+  const labelDay = day==='all' ? 'Все дни' : day===today ? 'Сегодня' : day.split('-').reverse().join('.')
+  document.getElementById('shipmentCount').textContent = labelDay+' · '+(groups.ep.length+groups.cdek.length)
   for (const [id,label,key] of [['historyEp','Европочта','ep'],['historyCdek','СДЭК','cdek']]) {
     const button = document.getElementById(id)
-    button.textContent = label+' · '+historyGroups[key].length
+    button.textContent = label+' · '+groups[key].length
     button.setAttribute('aria-pressed',String(carrier===key))
   }
   const direction = document.getElementById('shipmentSort').value==='asc' ? 1 : -1
-  const list = [...historyGroups[carrier]].sort((a,b)=>
+  const list = groups[carrier].sort((a,b)=>
     Number(!a.at)-Number(!b.at) || direction*(a.at-b.at))
-  document.getElementById('historyExport').hidden = !ep || !list.some(x=>x.parcelId)
+  visibleParcelIds = ep ? list.map(x=>x.parcelId).filter(Boolean) : []
+  document.getElementById('historyExport').hidden = !visibleParcelIds.length
   document.getElementById('shipmentHint').textContent = ep
     ? 'По началу оформления или записи ручного трека · Минск'
     : 'По получению номера в CRM · Минск'
@@ -503,7 +534,16 @@ function showShipments(carrier=historyCarrier) {
     `<div class="shipment-row"><time>${item.at?format.format(item.at):'Без даты'}</time>
       <div><strong>${esc(item.products.join(', '))}</strong><div>${esc([...item.handles].join(', '))}</div></div>
       <div>${item.track ? `<button class="btn" onclick="navigator.clipboard.writeText(this.textContent)">${esc(item.track)}</button>` : '№ '+esc(item.number)+' · ждём трек'}</div></div>`
-  ).join('') || '<p>Оформленных заявок пока нет</p>'
+  ).join('') || (day==='all' ? '<p>Оформленных заявок пока нет</p>' : '<p>За этот день заявок нет. Заявки без даты доступны в разделе «Все дни».</p>')
 }
 
 if (typeof localStorage!=='undefined') rememberShipments()
+
+if (typeof document!=='undefined' && document.getElementById?.('shipmentHistory')) {
+  const refreshDay = () => {
+    if (!document.hidden && shipmentCalendar.format(Date.now())!==lastShipmentToday) showShipments()
+  }
+  document.addEventListener('visibilitychange',refreshDay)
+  document.getElementById('shipmentHistory').addEventListener('toggle',refreshDay)
+  setInterval(refreshDay,30000)
+}

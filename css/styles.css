@@ -370,3 +370,14 @@ details[open] summary {margin-bottom:8px;color:var(--black)}
   .shipment-controls .select {width:100%}
   .shipment-row {grid-template-columns:1fr;gap:5px}
 }
+.shipment-days,.shipment-calendar {display:flex;align-items:center;gap:6px}
+.shipment-days {margin-bottom:10px;flex-wrap:wrap}
+.shipment-calendar .btn,.shipment-days [aria-pressed=false] {background:var(--soft);color:var(--black)}
+.shipment-calendar .btn {font-size:21px;min-width:40px;padding:0}
+#shipmentDate {min-width:0;width:150px;text-align:center}
+@media(max-width:680px){
+  .shipment-days>.btn {flex:1}
+  .shipment-calendar {order:1;width:100%}
+  #shipmentDate {flex:1}
+}
+.shipment-days [aria-pressed=true],.shipment-controls [aria-pressed=true] {background:var(--black);color:white;border-color:var(--black)}

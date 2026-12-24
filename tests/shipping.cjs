@@ -81,3 +81,13 @@ for(const raw of [
 assert.equal(ctx.parsePost(full+' '+tel+' Европочта 152 отделение').split('\n')[3],'152')
 assert.equal(ctx.parsePost(full+' '+tel+' ул. Ленина дом №342'),null)
 console.log('96 перестановок, свободный формат и неоднозначные сообщения проверены')
+
+// Midnight in Minsk splits batches even when the browser is in a different zone.
+const days = [
+  {at:Date.parse('2026-12-31T20:59:59Z')},
+  {at:Date.parse('2026-12-31T21:00:00Z')},
+  {at:0}
+]
+assert.deepEqual(ctx.shipmentsForDay(days,'2026-12-31'),[days[0]])
+assert.deepEqual(ctx.shipmentsForDay(days,'2027-01-01'),[days[1]])
+assert.deepEqual(ctx.shipmentsForDay(days,'all'),days)
