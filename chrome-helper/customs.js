@@ -6,12 +6,22 @@
  const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set
  let offered=false
  const opened=new Set()
+ const start=Date.now()
  const timer=setInterval(async()=>{
    if(offered)return
    offered=true
    const goods=await chrome.runtime.sendMessage({action:'cdekGoods'})
    if(!goods?.length){offered=false;return}
    if(!fields('goodName').length){
+     if(Date.now()-start>12000&&!document.querySelector('[data-crm-empty]')){
+       const dialog=document.querySelector('[role=dialog]')
+       if(dialog&&!dialog.querySelector('input,select,textarea')&&dialog.innerText.includes('Данные для таможни')){
+         const help=document.createElement('p')
+         help.dataset.crmEmpty='1'
+         help.textContent='СДЭК не показал поля товаров. Закройте окно и откройте черновик повторно. Проверьте состав перед отправкой.'
+         dialog.append(help)
+       }
+     }
      for(const title of ['Товары','Грузоместа']){
        const hits=[...document.querySelectorAll('button,[role=button],[role=tab],h2,h3,p,span,div')].filter(el=>el.getClientRects().length&&el.innerText.trim()===title)
        const leaf=hits.filter(el=>!hits.some(other=>other!==el&&el.contains(other)))
@@ -55,6 +65,12 @@
        }
        if(fields('goodName').length!==goods.length)throw Error()
        btn.textContent='Сверьте все позиции и сумму перед продолжением'
+       const dialog=fields('goodName')[0].closest('[role=dialog]')
+       const save=dialog&&[...dialog.querySelectorAll('button')].filter(el=>el.getClientRects().length&&el.innerText.trim()==='Сохранить'&&!el.disabled)
+       if(save?.length===1&&!dialog.querySelector('[aria-invalid=true],input:invalid,input[type=checkbox]')&&goods.every((x,i)=>[x.name,x.count,x.weight,x.price].every((v,j)=>{
+         const val=fields(names[j])[i]?.value
+         return j?Number(val?.replace(',','.'))===v:val===v
+       })))save[0].click()
      }catch{btn.textContent='Остановлено. Проверьте каждую строку вручную.'}
    }
    await populate()

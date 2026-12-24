@@ -11,7 +11,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
 ;(async()=>{
  const context=await chromium.launchPersistentContext('',{executablePath:process.env.TEST_CHROMIUM,headless:true,channel:'chromium',args:['--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--disable-extensions-except='+ext,'--load-extension='+ext]})
  try{
- let history=0,calculators=0,repeat=false
+ let visits=0,history=0,calculators=0,repeat=false
  await context.route('**/*',route=>{
    const u=new URL(route.request().url())
    if(u.origin==='https://international-order-fields.cdek.ru')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<button onclick="this.hidden=true;this.nextElementSibling.hidden=false">Грузоместа</button><button hidden onclick="this.hidden=true;this.nextElementSibling.hidden=false">Товары</button><div hidden role="dialog"><input name="goodName"><input name="goodCount"><input name="goodWeight"><input name="goodPriceValidatedByDeclaredCost"></div>'})
@@ -19,11 +19,11 @@ const useProfile=process.env.CDEK_PROFILE==='1'
      <svg role="button" width="18" height="18"></svg>
      <input role="combobox"><div role="option"><button>MIN42 Ложинская</button></div>
      <input id="phone" value="sender"><input id="fio" value="Отправитель">
-     <input role="combobox" id="dest" value="${useProfile?'':'Москва, ул. Тверская, 9, стр.7, оф.7'}" oninput="if(!this.value)this.dataset.cleared=1;document.querySelector('#hits').hidden=!(this.value&&(this.dataset.cleared||!this.defaultValue))"><input id="phone" value="${useProfile?'':'+79000000000'}"><input id="fio" value="${useProfile?'':'Тестов Иван Иванович'}">
+     <input role="combobox" id="dest" value="${!useProfile&&++visits===1?'Москва, ул. Тверская, 9, стр.7, оф.7':''}" oninput="if(!this.value)this.dataset.cleared=1;document.querySelector('#hits').hidden=!(this.value&&(!${useProfile}||this.value!=='MSK205')&&(this.dataset.cleared||!this.defaultValue))"><input id="phone" value="${useProfile?'':'+79000000000'}"><input id="fio" value="${useProfile?'':'Тестов Иван Иванович'}">
      <button id="amount" onclick="document.querySelector('#valueEditor').showModal()">${useProfile?'200 Br':'999 ₽'}</button>
      <dialog role="dialog" id="valueEditor">Ценная посылка ₽<input><button onclick="document.querySelector('#amount').innerText=this.previousElementSibling.value+' ₽';this.parentElement.close()">Сохранить</button></dialog>
      <label><input type="checkbox" id="desktop-payer-receiver">Оплатит получатель</label>
-     <button id="sizes" onclick="document.querySelector('dialog:not(#valueEditor)').showModal()">Указать размеры посылки</button>
+     <button id="sizes" onclick="document.querySelector('dialog:not(#valueEditor)').showModal()">${useProfile?'Указать размеры посылки':'Место 1 Коробка XS до 0,5 кг 17 × 12 × 9 см'}</button>
      <dialog role="dialog"><button onclick="this.nextElementSibling.disabled=false">Коробка M до 5 кг</button><button disabled onclick="document.querySelector('#sizes').textContent='Место 1 Коробка M до 5 кг';this.parentElement.close()">Сохранить</button></dialog>
      <div id="hits" hidden><div role="option">ул Тверская, д 9, стр 7 г Москва</div>
      <div role="option"><button onclick="document.querySelector('#dest').value='Москва, ул. Тверская, 9, стр.7, оф.7'">Пункт СДЭК MSK205<br>ул. Тверская, 9, стр.7, оф.7<br>Москва</button></div>
@@ -206,9 +206,17 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  if(useProfile)await choice.selectOption('profile')
  const delivery=nextOrder()
  await btn(/Открыть СДЭК/).click()
- const c=await delivery
+ let c=await delivery
+ if(!useProfile){
+   await c.waitForURL(/lkfl\/delivery/)
+   await c.close()
+   await page.bringToFront()
+   const again=nextOrder()
+   await btn(/Продолжить заполнение СДЭК/).click()
+   c=await again
+ }
  await c.getByText('Проверить поля получателя').waitFor({timeout:8000})
- await c.getByText(/Стандарт · коробка M/).waitFor({timeout:8000})
+ await c.getByText(/Стандарт · коробка M/).waitFor({timeout:18000})
  assert.deepEqual(await c.locator('input').evaluateAll(els=>els.filter(e=>!e.closest('dialog')).slice(0,6).map(e=>e.value)),['Минск, ул. Ложинская, 20, оф.118',useProfile?'sender':'+375290000000',useProfile?'Отправитель':'Тестова Анна Ивановна','Москва, ул. Тверская, 9, стр.7, оф.7','+79000000000','Тестов Иван Иванович'])
  assert.equal(await c.locator('#desktop-payer-receiver').isChecked(),true)
  assert.equal(await c.locator('[data-clicked]').count(),1)

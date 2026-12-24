@@ -83,6 +83,13 @@ function renderCdek(filtered){
     const card=document.createElement('div')
     card.className='card'
     card.textContent='СДЭК · '+job.products.join(', ')+' · '+(job.number?'Сверьте заказ №'+job.number:'Сверьте историю перед повтором')
+    if(job.point&&job.box&&!job.number&&document.documentElement.dataset.cdekResume==='1'){
+      card.append(document.createElement('br'),job.point.label+' · коробка '+job.box+' · '+(job.missingGoods?'нет данных товаров':goodsTotal(job.goods)+' '+(job.unit||'BYN')))
+      const resume=cdekButton(card,'Продолжить заполнение СДЭК',()=>{})
+      resume.dataset.cdekInputs=''
+      resume.dataset.cdekResume=job.id
+      resume.dataset.cdekPreview=JSON.stringify(job)
+    }
     cdekButton(card,'Подтвердить трек',()=>finishCdek(job))
     cdekButton(card,'Заявки нет',()=>finishCdek(job,true))
     area.append(card)

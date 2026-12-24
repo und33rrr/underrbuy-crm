@@ -231,6 +231,7 @@ if(review){
   })
 }
 document.documentElement.dataset.cdekHelper='3'
+document.documentElement.dataset.cdekResume='1'
 window.dispatchEvent(new Event('cdek-connected'))
 document.addEventListener('click',async e=>{
   const button=e.target.closest?.('#cdekReview button[data-cdek-inputs]')
@@ -240,9 +241,14 @@ document.addEventListener('click',async e=>{
     if(!g.point||!g.box)throw Error('Обновите CRM и выберите коробку и пункт СДЭК')
     const mode=senderChoice.value
     if(!mode)throw Error('Дождитесь загрузки отправителя')
-    if(!confirm('Отправитель · '+senderChoice.selectedOptions[0].text+'\nСДЭК · MIN42 → '+g.address+' · '+g.name+' '+g.phone+'\n'+g.point.label+' · коробка '+g.box+' · Стандарт · платит получатель (+20%). Открыть форму? Сверьте оплату в СДЭК.'))return
-    const id=crypto.randomUUID()
+    const resume=button.dataset.cdekResume
+    if(!confirm((resume?'Продолжайте только если ещё не нажимали «Оформить заказ».\n':'')+'Отправитель · '+senderChoice.selectedOptions[0].text+'\nСДЭК · MIN42 → '+g.address+' · '+g.name+' '+g.phone+'\n'+g.point.label+' · коробка '+g.box+' · Стандарт · платит получатель (+20%). Открыть форму? Сверьте оплату в СДЭК.'))return
+    const id=resume||crypto.randomUUID()
     await edit(records=>{
+      if(resume){
+        if(g.id!==resume||g.track||g.number||!g.ids.length||g.ids.some(k=>JSON.stringify(records.get(k)?.cdekJob)!==button.dataset.cdekPreview))throw Error('Обновите список СДЭК')
+        return
+      }
       if([...records.values()].some(r=>r.cdekJob&&!r.cdekJob.track))throw Error('Сначала сверьте открытую отправку СДЭК')
       if(JSON.stringify(g.ids.map(k=>[records.get(k)?.cdekText,records.get(k)?.cdekOptions]))!==button.dataset.cdekInputs)throw Error('Данные изменились, обновите страницу')
       for(const key of g.ids){
@@ -251,7 +257,7 @@ document.addEventListener('click',async e=>{
         r.cdekJob={...g,id}
       }
     })
-    if(!await chrome.runtime.sendMessage({action:'cdekOpen',id,data:g,mode}))throw Error('Проверьте расширение и историю СДЭК.')
+    if(!await chrome.runtime.sendMessage({action:'cdekOpen',id,data:g,mode,resume:!!resume}))throw Error('Проверьте расширение и историю СДЭК.')
     senderChoice.selectedIndex=0
   }catch(err){alert(err.message)}
 })

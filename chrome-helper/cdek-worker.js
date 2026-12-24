@@ -19,6 +19,17 @@ async function cdekMessage(msg,sender,url,key){
     return true
   }
   if(msg.action==='cdekOpen'&&localCRM.has(url.origin+url.pathname)&&uuid(msg.id)){
+    if(msg.resume){
+      const existing=Object.entries(await session.get(null)).find(([k,t])=>/^tab\d+$/.test(k)&&t?.id===msg.id&&t.cdek)
+      if(existing){
+        const [k,t]=existing
+        if(t.clicked||t.until<Date.now())return false
+        t.owner=sender.tab.id
+        await session.set({[k]:t})
+        await chrome.tabs.update(Number(k.slice(3)),{active:true})
+        return true
+      }
+    }
     const {name,phone,address,city,country,code,point,box,unit,goods,missingGoods}=msg.data
     if(!point||code!==point.code||code==='MIN42'||!['XS','S','M','L','XL','XXL'].includes(box))return false
     if(!/^\+[1-9]\d{7,14}$/.test(phone)||!name||!address)return false
