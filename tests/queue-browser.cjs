@@ -59,7 +59,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
  })
  const page=await context.newPage()
  page.setDefaultTimeout(10000)
- page.on('dialog',d=>{if(d.type()==='alert')console.error(d.message());return d.accept()})
+ page.on('dialog',d=>{if(d.type()==='prompt'&&d.message().includes('фактические данные'))return d.accept('Куртка | 1 | 1 | 5000');if(d.type()==='alert')console.error(d.message());return d.accept()})
  page.on('pageerror',err=>console.error(err.message))
  await page.goto('http://127.0.0.1:8765/')
  for(const id of ['orderPost','editOrderPost']){
@@ -189,7 +189,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
    if(profile)document.querySelector('#orderCdekOptions button').click()
    if(readCdekOptions('orderCdek').point.code!=='MSK205')throw Error('Wrong CDEK point')
    document.querySelector('#orderCdekBox').value='M'
-   document.querySelector('#orderCdekGoods').value='Куртка | 1 | 1 | 5000'
+   document.querySelector('#orderCdekGoods').value=profile?'Куртка | 1 | 1 | 5000':''
    document.querySelector('#orderCdekRate').value='4'
    const id='ord_cdek'
    state.orders.push({...state.orders[0],id})
@@ -200,6 +200,7 @@ const useProfile=process.env.CDEK_PROFILE==='1'
    selectCarrier(id,'cdek',true)
  },useProfile)
  await page.bringToFront()
+ if(!useProfile)await btn(/Указать товары/).click()
  const choice=page.getByLabel('Отправитель СДЭК')
  await choice.locator('option[value=saved]').waitFor({state:'attached',timeout:4000})
  assert.equal(await choice.inputValue(),'saved')

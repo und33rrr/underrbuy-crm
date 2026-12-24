@@ -103,12 +103,37 @@ function renderCdek(filtered){
       card.style.whiteSpace='pre-line'
       const balance=Object.entries(g.balances).map(([k,v])=>(v/100).toFixed(2)+' '+k).join(' + ')
       card.textContent='СДЭК · Предпросмотр · '+g.products.join(', ')+'\n'+cdekSummary(g)+'\nОстаток по заказам · '+balance+' · MIN42 · Стандарт · оплачивает получатель (+20%) · '+(g.box||'выберите коробку')+'\n'+(g.point?.label||'Проверьте ПВЗ в карточке')+'\n'+(g.missingGoods?'При запросе таможни заполните состав вручную':'Сумма вложений · '+goodsTotal(g.goods)+(g.unit==='RUB'?' ₽':' Br'))+'\nЦенность в форме ₽ · '+g.declaredRub+' ₽ за посылку'
+      if(document.documentElement.dataset.cdekResume!=='1')card.append('\nОбновите расширение до 1.4.0 и перезагрузите страницу.')
+      if(g.missingGoods&&!g.incomplete&&!pendingJobs.size){
+        for(const id of g.ids){
+          const record=records.get(id),order=rows.find(o=>o.id===id)
+          if(!order||record.cdekOptions.goods?.trim())continue
+          cdekButton(card,'Указать товары · '+order.product,async()=>{
+            const unit=record.cdekOptions.unit||'RUB'
+            const name=/казак|ботин|кроссов|туфл|сапог/i.test(order.product)?'Обувь':order.product
+            const price=order.currency===unit?order.clientPrice:''
+            const line=prompt('Проверьте фактические данные · название | штук | кг за штуку | цена за штуку в '+unit+' . Для нескольких позиций откройте редактирование заказа.',name+' | 1 | '+(order.weightKg||'')+' | '+price)
+            if(!line?.trim())return
+            try{
+              const goods=parseGoods(line)
+              if(goods.some(x=>x.weight*x.count>boxWeights[g.box]))throw Error('Вес превышает лимит коробки')
+              await navigator.locks.request(postKey,()=>{
+                const current=readPost(),fresh=current.get(id)
+                if(JSON.stringify(fresh)!==JSON.stringify(record)||fresh.cdekJob)throw Error('Обновите список заказов')
+                fresh.cdekOptions={...fresh.cdekOptions,goods:line,unit,rate:''}
+                writePost(current)
+              })
+              renderOrders()
+            }catch(e){alert(e.message)}
+          })
+        }
+      }
       if(g.incomplete)card.append(' · Откройте «Редактировать», подтвердите ПВЗ и коробку для каждого товара.')
       if(!pendingJobs.size&&!g.incomplete){
         const button=cdekButton(card,'Открыть СДЭК · Минск MIN42',()=>{})
         button.dataset.cdekInputs=JSON.stringify(g.ids.map(id=>[records.get(id).cdekText,records.get(id).cdekOptions]))
         button.dataset.cdekPreview=JSON.stringify(g)
-        button.disabled=document.documentElement.dataset.cdekHelper!=='3'
+        button.disabled=document.documentElement.dataset.cdekHelper!=='3'||document.documentElement.dataset.cdekResume!=='1'
         if(button.disabled)card.append(' · Обновите помощник Chrome')
       }
       area.append(card)
