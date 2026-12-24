@@ -89,7 +89,10 @@ function listenFirebase() {
 
 function setSyncStatus(text, ok) {
   const el = document.getElementById('syncStatus');
-  if (el) el.textContent = text;
+  if (el) {
+    el.textContent = text;
+    el.classList.toggle('synced', ok);
+  }
 }
 
 // ==================== LOCAL STORAGE ====================
@@ -414,7 +417,7 @@ function renderContentExpenses() {
         <span>${formatMoney(getExpenseByn(expense))} BYN по курсу ${formatMoney(getExpenseRate(expense))}</span>
         ${expense.comment ? `<small>${esc(expense.comment)}</small>` : ''}
       </div>
-      <button class="card-delete" aria-label="Удалить выплату" onclick="deleteContentExpense('${expense.id}')">&times;</button>
+      <button class="card-delete" aria-label="Удалить выплату" onclick="deleteContentExpense('${expense.id}')"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
     </div>`).join('');
 }
 
@@ -488,8 +491,8 @@ function renderOrderCard(order, compact) {
     return `
       <div class="card">
         <div class="card-header">
-          <span class="card-title">${esc(order.product)}${order.comment ? ' <span class="comment-badge">💬</span>' : ''}</span>
-          <span style="font-size:12px;color:var(--gray)">${statusLabels[order.status] || order.status}</span>
+          <span class="card-title">${esc(order.product)}${order.comment ? ' <span class="comment-badge" title="Есть комментарий" role="img" aria-label="Есть комментарий"><svg class="icon" aria-hidden="true"><use href="#i-reviews"/></svg></span>' : ''}</span>
+          <span class="recent-status">${statusLabels[order.status] || order.status}</span>
         </div>
         <div class="card-info">
           ${esc(order.telegram)} · ${deliveryLabel} · ${formatMoney(order.clientPrice)} ${currency}
@@ -498,29 +501,33 @@ function renderOrderCard(order, compact) {
   }
 
   return `
-    <div class="card">
-      <div class="card-header">
-        <span class="card-title">${esc(order.product)}${order.comment ? ' <span class="comment-badge">💬</span>' : ''}</span>
-        <button class="card-delete-corner" onclick="deleteOrder('${order.id}')">&times;</button>
+    <div class="card order-row">
+      <div class="identity">
+        <span class="card-title">${esc(order.product)}${order.comment ? ' <span class="comment-badge" title="Есть комментарий" role="img" aria-label="Есть комментарий"><svg class="icon" aria-hidden="true"><use href="#i-reviews"/></svg></span>' : ''}</span>
+        <div class="card-info">${esc(order.telegram)} · ${deliveryLabel}</div>
       </div>
-      <div class="card-status">
-        <select class="select" onchange="changeOrderStatus('${order.id}', this.value)">
+      <div class="delivery">
+        <div class="card-status tone-${Object.hasOwn(statusLabels, order.status) ? order.status : "unknown"}">
+          <select class="select" aria-label="Статус заказа" onchange="changeOrderStatus('${order.id}', this.value)">
           ${Object.entries(statusLabels).map(([k, v]) =>
             `<option value="${k}" ${order.status === k ? 'selected' : ''}>${v}</option>`
           ).join('')}
-        </select>
+          </select>
+        </div>
+        ${order.trackNumber ? `<span class="track" title="Трек">${esc(order.trackNumber)}</span>` : ''}
       </div>
-      <div class="card-info">
-        ${esc(order.telegram)} · ${deliveryLabel}<br>
-        Цена клиента: <strong>${formatMoney(order.clientPrice)} ${currency}</strong><br>
+      <div class="money price">
+        <strong>${formatMoney(order.clientPrice)} ${currency}</strong>
         ${remaining > 0
-          ? `Остаток: <strong>${formatMoney(remaining)} ${currency}</strong>`
-          : `<span class="card-prepaid">✓ Оплачено</span>`}<br>
-        Прибыль: ${profitDisplay}
-        ${order.trackNumber ? `<br>Трек: <strong>${esc(order.trackNumber)}</strong>` : ''}
+          ? `<small>Остаток ${formatMoney(remaining)} ${currency}</small>`
+          : `<small class="card-prepaid">Оплачено</small>`}
       </div>
-      ${postControls(order)}
-      <button class="card-edit-bottom" onclick="editOrder('${order.id}')">Редактировать</button>
+      <div class="money profit">${profitDisplay}</div>
+      <div class="carriers">${postControls(order)}</div>
+      <div class="actions">
+        <button class="card-edit-bottom" title="Редактировать заказ" aria-label="Редактировать заказ" onclick="editOrder('${order.id}')"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg></button>
+        <button class="card-delete-corner" title="Удалить заказ" aria-label="Удалить заказ" onclick="deleteOrder('${order.id}')"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
+      </div>
     </div>`;
 }
 
@@ -547,20 +554,22 @@ function renderReviews() {
   };
 
   container.innerHTML = filtered.map(r => `
-    <div class="card">
+    <div class="card review-row">
       <div class="card-header">
         <span class="card-title">${esc(r.telegram)}</span>
-        <button class="card-delete-corner" onclick="deleteReview('${r.id}')">&times;</button>
       </div>
-      <div class="card-status">
-        <select class="select" onchange="changeReviewStatus('${r.id}', this.value)">
+      <div class="card-status tone-${Object.hasOwn(statusLabels, r.status) ? r.status : "unknown"}">
+        <select class="select" aria-label="Статус отзыва" onchange="changeReviewStatus('${r.id}', this.value)">
           ${Object.entries(statusLabels).map(([k, v]) =>
             `<option value="${k}" ${r.status === k ? 'selected' : ''}>${v}</option>`
           ).join('')}
         </select>
       </div>
       ${r.comment ? `<div class="card-info">${esc(r.comment)}</div>` : ''}
-      <button class="card-edit-bottom" onclick="editReview('${r.id}')">Редактировать</button>
+      <div class="actions">
+        <button class="card-edit-bottom" title="Редактировать клиента" aria-label="Редактировать клиента" onclick="editReview('${r.id}')"><svg class="icon" aria-hidden="true"><use href="#i-pen"/></svg></button>
+        <button class="card-delete-corner" title="Удалить клиента" aria-label="Удалить клиента" onclick="deleteReview('${r.id}')"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
+      </div>
     </div>`).join('');
 }
 
@@ -939,7 +948,7 @@ function renderWithdrawals() {
     <div class="card" style="margin-bottom:8px">
       <div class="card-header">
         <span class="card-title">${formatMoney(w.amountYuan)} ¥</span>
-        <button class="card-delete" onclick="deleteWithdraw('${w.id}')">&times;</button>
+        <button class="card-delete" aria-label="Удалить вывод" onclick="deleteWithdraw('${w.id}')"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button>
       </div>
       ${w.comment ? `<div class="card-info">${esc(w.comment)}</div>` : ''}
       <div class="card-info">${new Date(w.createdAt).toLocaleDateString('ru')}</div>
@@ -1095,7 +1104,18 @@ function importData(event) {
 }
 
 // ==================== MODALS ====================
+// Keep the sheet inside the visible area when an iOS keyboard opens.
+let modalTrigger;
+function fitSheet() {
+  const view = window.visualViewport;
+  const sheet = document.querySelector('.modal.active');
+  if (!sheet || !view || view.scale !== 1) return;
+  sheet.style.setProperty('--visible-height', view.height + 'px');
+  sheet.style.setProperty('--visible-top', view.offsetTop + 'px');
+}
+
 function openModal(type) {
+  modalTrigger = document.activeElement;
   document.getElementById('modalOverlay').classList.add('active');
   document.getElementById('modal-' + type).classList.add('active');
   if (type === 'newOrder') {
@@ -1109,12 +1129,24 @@ function openModal(type) {
     renderWithdrawals();
   }
   document.body.style.overflow = 'hidden';
+  document.querySelectorAll('body > nav, main').forEach(el => { el.inert = true; });
+  const sheet = document.getElementById('modal-' + type);
+  sheet.scrollTop = 0;
+  sheet.focus({preventScroll:true});
+  fitSheet();
+  window.visualViewport?.addEventListener('resize', fitSheet);
+  window.visualViewport?.addEventListener('scroll', fitSheet);
 }
 
 function closeModal() {
   document.getElementById('modalOverlay').classList.remove('active');
   document.querySelectorAll('.modal').forEach(m => m.classList.remove('active'));
   document.body.style.overflow = '';
+  window.visualViewport?.removeEventListener('resize', fitSheet);
+  window.visualViewport?.removeEventListener('scroll', fitSheet);
+  document.querySelectorAll('body > nav, main').forEach(el => { el.inert = false; });
+  modalTrigger?.focus({preventScroll:true});
+  modalTrigger = null;
 }
 
 // ==================== ORDER PREVIEW ====================
@@ -1176,14 +1208,21 @@ function uuid() {
   });
 }
 
-// Filter listeners
+// A text search also fires change on blur. Replacing the list on that event
+// would remove the button between pointerdown and click.
 document.addEventListener('DOMContentLoaded', () => {
-  ['orderSearch', 'filterStatus', 'filterDelivery'].forEach(id => {
-    document.getElementById(id)?.addEventListener('input', renderOrders);
-    document.getElementById(id)?.addEventListener('change', renderOrders);
-  });
-  ['reviewSearch', 'filterReviewStatus'].forEach(id => {
-    document.getElementById(id)?.addEventListener('input', renderReviews);
-    document.getElementById(id)?.addEventListener('change', renderReviews);
-  });
+  function bindFilter(id, render) {
+    const field = document.getElementById(id);
+    let lastInput;
+    field.addEventListener('input', () => {
+      lastInput = field.value;
+      render();
+    });
+    field.addEventListener('change', () => {
+      if (field.value !== lastInput) render();
+      lastInput = undefined;
+    });
+  }
+  ['orderSearch', 'filterStatus', 'filterDelivery'].forEach(id => bindFilter(id, renderOrders));
+  ['reviewSearch', 'filterReviewStatus'].forEach(id => bindFilter(id, renderReviews));
 });

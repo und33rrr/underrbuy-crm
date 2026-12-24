@@ -2,42 +2,51 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="theme-color" content="#000000">
-  <title>UNDRRBUY</title>
-  <link rel="stylesheet" href="css/styles.css">
+  <meta name="theme-color" content="#ffffff">
+  <title>UNDERBUY CRM</title>
+  <link rel="stylesheet" href="css/styles.css?v=ui1">
 </head>
 <body>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+    <symbol id="i-dashboard" viewBox="0 0 24 24"><path d="M3 10 12 3 21 10V21H15V14H9V21H3Z"/></symbol>
+    <symbol id="i-orders" viewBox="0 0 24 24"><path d="M3 7 12 2 21 7 12 12 3 7V17L12 22 21 17V7M12 12V22M7.5 4.5 16.5 9.5"/></symbol>
+    <symbol id="i-reviews" viewBox="0 0 24 24"><path d="M4 4H20V17H10L5 21V17H4ZM8 9H16M8 12H13"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M3 7H8M12 7H21M3 17H13M17 17H21M8 4H12V10H8ZM13 14H17V20H13Z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><path d="M20 20 15 15M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 16 16 4 20 8 8 20 3 21ZM13 7 17 11"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6H21M9 6V3H15V6M5 6 6 21H18L19 6M10 10V17M14 10V17"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path d="M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 11V16M12 8V8.1"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6 18 18M6 18 18 6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12H20M12 4V20"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M4 12H20"/></symbol>
+  </svg>
   <!-- Sidebar (Desktop) -->
   <nav class="sidebar" id="sidebar">
     <div class="sidebar-header">UNDERBUY</div>
-    <a class="nav-item active" data-page="dashboard"><span class="nav-dot"></span> Главная</a>
-    <a class="nav-item" data-page="orders"><span class="nav-dot"></span> Заказы</a>
-    <a class="nav-item" data-page="reviews"><span class="nav-dot"></span> Отзывы</a>
-    <a class="nav-item" data-page="settings"><span class="nav-dot"></span> Настройки</a>
+    <a class="nav-item active" href="#dashboard" data-page="dashboard"><svg class="icon" aria-hidden="true"><use href="#i-dashboard"/></svg> Главная</a>
+    <a class="nav-item" href="#orders" data-page="orders"><svg class="icon" aria-hidden="true"><use href="#i-orders"/></svg> Заказы</a>
+    <a class="nav-item" href="#reviews" data-page="reviews"><svg class="icon" aria-hidden="true"><use href="#i-reviews"/></svg> Отзывы</a>
+    <a class="nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg> Настройки</a>
     <div class="sidebar-footer">
-      <span class="sync-status" id="syncStatus">Синхронизировано</span>
+      <span class="sync-status" role="status" id="syncStatus">Синхронизировано</span>
     </div>
   </nav>
 
   <!-- Bottom Nav (Mobile) -->
   <nav class="bottom-nav" id="bottomNav">
-    <a class="bottom-nav-item active" data-page="dashboard">
-      <span class="bottom-nav-icon"></span>
+    <a class="bottom-nav-item active" href="#dashboard" data-page="dashboard"><svg class="icon" aria-hidden="true"><use href="#i-dashboard"/></svg>
       <span>Главная</span>
     </a>
-    <a class="bottom-nav-item" data-page="orders">
-      <span class="bottom-nav-icon"></span>
+    <a class="bottom-nav-item" href="#orders" data-page="orders"><svg class="icon" aria-hidden="true"><use href="#i-orders"/></svg>
       <span>Заказы</span>
     </a>
-    <a class="bottom-nav-item" data-page="reviews">
-      <span class="bottom-nav-icon"></span>
+    <a class="bottom-nav-item" href="#reviews" data-page="reviews"><svg class="icon" aria-hidden="true"><use href="#i-reviews"/></svg>
       <span>Отзывы</span>
     </a>
-    <a class="bottom-nav-item" data-page="settings">
-      <span class="bottom-nav-icon"></span>
+    <a class="bottom-nav-item" href="#settings" data-page="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
       <span>Настройки</span>
     </a>
   </nav>
@@ -49,6 +58,19 @@
     <div class="page active" id="page-dashboard">
       <div class="page-header">
         <h1>Главная</h1>
+        <div class="alipay-section">
+          <div class="alipay-header">
+            <span class="alipay-title">Alipay</span>
+            <div class="alipay-buttons">
+              <button class="btn btn-sm" onclick="openModal('newOrder')"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Заказ</button>
+              <button class="btn btn-sm" onclick="openModal('withdraw')"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg> Вывод</button>
+            </div>
+          </div>
+          <div class="alipay-balance">
+            <span class="alipay-balance-label">Баланс</span>
+            <span class="alipay-balance-value" id="alipayBalance">0 ¥</span>
+          </div>
+        </div>
       </div>
 
       <div class="stats-grid">
@@ -81,8 +103,8 @@
             <p>Прибыль после выплаты зарплат контентмейкерам</p>
           </div>
           <div class="monthly-controls">
-            <input type="month" class="input month-input" id="monthlyStatsMonth" onchange="changeStatsMonth(this.value)">
-            <button class="btn btn-sm" onclick="openContentExpenseModal()">− Выплата</button>
+            <input type="month" class="input month-input" aria-label="Месяц статистики" id="monthlyStatsMonth" onchange="changeStatsMonth(this.value)">
+            <button class="btn btn-sm" onclick="openContentExpenseModal()"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg> Выплата</button>
           </div>
         </div>
 
@@ -132,30 +154,15 @@
             <h3>Выплаты за месяц</h3>
             <div id="contentExpensesList"></div>
           </div>
-          <div>
+          <div class="section">
+            <h2>Последние заказы</h2>
+            <div id="recentOrders"></div>
+          </div>
+          <div class="history-section">
             <h3>История</h3>
             <div class="monthly-history" id="monthlyHistory"></div>
           </div>
         </div>
-      </div>
-
-      <div class="alipay-section">
-        <div class="alipay-header">
-          <span class="alipay-title">Alipay</span>
-          <div class="alipay-buttons">
-            <button class="btn btn-sm" onclick="openModal('newOrder')">+ Заказ</button>
-            <button class="btn btn-sm" onclick="openModal('withdraw')">− Вывод</button>
-          </div>
-        </div>
-        <div class="alipay-balance">
-          <span class="alipay-balance-label">Баланс</span>
-          <span class="alipay-balance-value" id="alipayBalance">0 ¥</span>
-        </div>
-      </div>
-
-      <div class="section">
-        <h2>Последние заказы</h2>
-        <div id="recentOrders"></div>
       </div>
     </div>
 
@@ -163,12 +170,12 @@
     <div class="page" id="page-orders">
       <div class="page-header">
         <h1>Заказы</h1>
-        <button class="btn" onclick="openModal('newOrder')">+ Новый заказ</button>
+        <button class="btn" onclick="openModal('newOrder')"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Новый заказ</button>
       </div>
 
       <div class="filters">
-        <input type="text" class="input" id="orderSearch" placeholder="Поиск по названию, Telegram или трек-номеру...">
-        <select class="select" id="filterStatus">
+        <label class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="text" class="input" id="orderSearch" aria-label="Поиск по названию, Telegram или трек-номеру" placeholder="Товар, Telegram или трек"></label>
+        <select class="select" aria-label="Статус заказа" id="filterStatus">
           <option value="">Все статусы</option>
           <optgroup label="Выбраны для отправки">
             <option value="selected_ep">Выбраны · Европочта</option>
@@ -180,27 +187,28 @@
           <option value="sent_to_client">Отправлен клиенту</option>
           <option value="completed">Завершён</option>
         </select>
-        <select class="select" id="filterDelivery">
+        <select class="select" aria-label="Способ доставки" id="filterDelivery">
           <option value="">Все доставки</option>
           <option value="air">Авиа</option>
           <option value="auto">Авто</option>
         </select>
       </div>
 
-      <button class="btn" id="prepareSelected" onclick="prepare()">Оформить выбранные</button> <small id="selectionInfo"></small>
-      <p>Адреса, треки Европочты и защита от повторов действуют только в этом профиле браузера. Не очищайте данные сайта.</p><section id="cdekReview"></section><section id="parcels"></section><div id="ordersList"></div>
+      <div class="dispatch"><button class="btn" id="prepareSelected" onclick="prepare()">Оформить выбранные</button> <small id="selectionInfo"></small></div>
+      <p class="local-note"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>Адреса, треки и защита от повторов привязаны к этому профилю. Не очищайте данные сайта.</p><section id="cdekReview"></section><section id="parcels"></section><div class="order-head" aria-hidden="true"><span>Товар и клиент</span><span>Статус и трек</span><span>Цена и остаток</span><span>Прибыль</span><span>Отправка</span><span>Действия</span></div>
+      <div id="ordersList"></div>
     </div>
 
     <!-- Reviews -->
     <div class="page" id="page-reviews">
       <div class="page-header">
         <h1>Отзывы</h1>
-        <button class="btn" onclick="openModal('newReview')">+ Новый клиент</button>
+        <button class="btn" onclick="openModal('newReview')"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg> Новый клиент</button>
       </div>
 
       <div class="filters">
-        <input type="text" class="input" id="reviewSearch" placeholder="Поиск по Telegram...">
-        <select class="select" id="filterReviewStatus">
+        <label class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="text" class="input" id="reviewSearch" aria-label="Поиск по Telegram" placeholder="Поиск по Telegram"></label>
+        <select class="select" aria-label="Статус отзыва" id="filterReviewStatus">
           <option value="">Все</option>
           <option value="not_wrote">Ещё не написал</option>
           <option value="waiting">Жду</option>
@@ -214,22 +222,22 @@
     <!-- Settings -->
     <div class="page" id="page-settings">
       <div class="page-header">
-        <h1>Настройки</h1>
+        <h1>Настройки</h1><small>Изменения сохраняются автоматически</small>
       </div>
 
       <div class="settings-section">
         <h2>Курсы валют</h2>
         <div class="settings-grid">
           <div class="setting-item">
-            <label>¥ → BYN (для клиентов)</label>
+            <label for="setYuanToByn">¥ → BYN (для клиентов)</label>
             <input type="number" class="input" id="setYuanToByn" step="0.01">
           </div>
           <div class="setting-item">
-            <label>¥ → BYN (обмен для вывода)</label>
+            <label for="setYuanToBynExchange">¥ → BYN (обмен для вывода)</label>
             <input type="number" class="input" id="setYuanToBynExchange" step="0.01">
           </div>
           <div class="setting-item">
-            <label>¥ → RUB</label>
+            <label for="setYuanToRub">¥ → RUB</label>
             <input type="number" class="input" id="setYuanToRub" step="0.01">
           </div>
         </div>
@@ -239,30 +247,31 @@
         <h2>Тарифы доставки</h2>
         <div class="settings-grid">
           <div class="setting-item">
-            <label>Курс $ → ¥ для авто 5.50 $/кг</label>
+            <label for="setAutoStandardDollarToYuan">Курс $ → ¥ для авто 5.50 $/кг</label>
             <input type="number" class="input" id="setAutoStandardDollarToYuan" min="0" step="0.01">
           </div>
           <div class="setting-item">
-            <label>Курс $ → ¥ для авто 3.9 $/кг</label>
+            <label for="setAutoEconomyDollarToYuan">Курс $ → ¥ для авто 3.9 $/кг</label>
             <input type="number" class="input" id="setAutoEconomyDollarToYuan" min="0" step="0.01">
           </div>
           <div class="setting-item">
-            <label>Авиа стандарт (¥/кг)</label>
+            <label for="setAirStandard">Авиа стандарт (¥/кг)</label>
             <input type="number" class="input" id="setAirStandard" step="1">
           </div>
           <div class="setting-item">
-            <label>Авиа эконом (¥/кг)</label>
+            <label for="setAirEconomy">Авиа эконом (¥/кг)</label>
             <input type="number" class="input" id="setAirEconomy" step="1">
           </div>
           <div class="setting-item">
-            <label>Авиа быстрый (¥/кг)</label>
+            <label for="setAirFast">Авиа быстрый (¥/кг)</label>
             <input type="number" class="input" id="setAirFast" step="1">
           </div>
         </div>
       </div>
 
       <div class="settings-section">
-        <h2>Бэкап данных</h2>
+        <h2>Резервная копия</h2>
+        <p>Импорт заменит данные из соответствующих разделов. Перед импортом сохраните текущую копию.</p>
         <div class="backup-buttons">
           <button class="btn" onclick="exportData()">Экспорт JSON</button>
           <button class="btn" onclick="document.getElementById('importFile').click()">Импорт JSON</button>
@@ -276,40 +285,41 @@
   <div class="modal-overlay" id="modalOverlay" onclick="closeModal()"></div>
 
   <!-- New Order Modal -->
-  <div class="modal" id="modal-newOrder">
+  <div class="modal" id="modal-newOrder" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-newOrder-title">
     <div class="modal-header">
-      <h2>Новый заказ</h2>
-      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <h2 id="modal-newOrder-title">Новый заказ</h2>
+      <button class="modal-close" aria-label="Закрыть" onclick="closeModal()"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-row">
         <div class="form-group">
-          <label>Товар</label>
+          <label for="orderProduct">Товар</label>
           <input type="text" class="input" id="orderProduct">
         </div>
         <div class="form-group">
-          <label>Telegram</label>
+          <label for="orderTelegram">Telegram</label>
           <input type="text" class="input" id="orderTelegram" placeholder="@username">
         </div>
       </div>
 
+      <h3>Доставка и стоимость</h3>
       <div class="form-row">
         <div class="form-group">
-          <label>Доставка</label>
+          <label for="orderDeliveryType">Доставка</label>
           <select class="select" id="orderDeliveryType" onchange="toggleAirTariff()">
             <option value="auto">Авто</option>
             <option value="air">Авиа</option>
           </select>
         </div>
         <div class="form-group" id="autoTariffGroup">
-          <label>Тариф авто</label>
+          <label for="orderAutoTariff">Тариф авто</label>
           <select class="select" id="orderAutoTariff" onchange="updateOrderPreview()">
             <option value="standard">5.50 $/кг</option>
             <option value="economy">3.9 $/кг</option>
           </select>
         </div>
         <div class="form-group" id="airTariffGroup" style="display:none">
-          <label>Тариф авиа</label>
+          <label for="orderAirTariff">Тариф авиа</label>
           <select class="select" id="orderAirTariff" onchange="updateOrderPreview()">
             <option value="120">120 ¥/кг</option>
             <option value="110">110 ¥/кг</option>
@@ -317,7 +327,7 @@
           </select>
         </div>
         <div class="form-group">
-          <label>Валюта</label>
+          <label for="orderCurrency">Валюта</label>
           <select class="select" id="orderCurrency" onchange="updateOrderPreview()">
             <option value="BYN">BYN</option>
             <option value="RUB">RUB</option>
@@ -327,22 +337,22 @@
 
       <div class="form-row">
         <div class="form-group">
-          <label>Цена товара (¥)</label>
+          <label for="orderPriceYuan">Цена товара (¥)</label>
           <input type="number" class="input" id="orderPriceYuan" step="0.01" oninput="updateOrderPreview()">
         </div>
         <div class="form-group">
-          <label>Вес (кг)</label>
+          <label for="orderWeight">Вес (кг)</label>
           <input type="number" class="input" id="orderWeight" step="0.1" oninput="updateOrderPreview()">
         </div>
       </div>
 
       <div class="form-row">
         <div class="form-group">
-          <label>Курс ¥ → валюта</label>
+          <label for="orderRate">Курс ¥ → валюта</label>
           <input type="number" class="input" id="orderRate" step="0.01" oninput="updateOrderPreview()">
         </div>
         <div class="form-group">
-          <label>Цена для клиента</label>
+          <label for="orderClientPrice">Цена для клиента</label>
           <input type="number" class="input" id="orderClientPrice" step="0.01" oninput="updateOrderPreview()">
         </div>
       </div>
@@ -353,24 +363,28 @@
         <div class="preview-row"><span>Прибыль:</span><span id="previewProfit">0 BYN</span></div>
       </div>
 
+      <h3>Оплата и трек</h3>
       <div class="form-row">
         <div class="form-group">
-          <label>Предоплата</label>
+          <label for="orderPrepayment">Предоплата</label>
           <input type="number" class="input" id="orderPrepayment" step="0.01">
         </div>
         <div class="form-group">
-          <label>Трек-номер</label>
+          <label for="orderTrack">Трек-номер</label>
           <input type="text" class="input" id="orderTrack">
         </div>
       </div>
 
-      <div class="form-group"><label>Данные для отправки Европочтой · только в этом браузере</label>
+      <h3>Отправка клиенту</h3>
+      <div class="carrier-fields">
+      <div class="form-group"><label for="orderPost">Европочта · только в этом браузере</label>
         <textarea class="input" style="height:112px" rows="4" id="orderPost" oninput="previewPost(this)" placeholder="Вставьте сообщение клиента целиком. Укажите № отделения или адрес с номером дома."></textarea><div id="orderPostPreview" aria-live="polite" style="white-space:pre-line;font-size:13px;line-height:1.5;overflow-wrap:anywhere"></div></div>
       <div class="form-group"><label for="orderCdek">СДЭК · только в этом браузере</label>
       <textarea class="input" style="height:112px" id="orderCdek" oninput="previewCdek(this)" placeholder="ФИО&#10;Телефон с кодом страны (+…)&#10;Страна, город, улица и дом ПВЗ"></textarea>
       <small id="orderCdekPreview" aria-live="polite"></small></div>
+      </div>
       <div class="form-group">
-        <label>Комментарий</label>
+        <label for="orderComment">Комментарий</label>
         <input type="text" class="input" id="orderComment">
       </div>
 
@@ -379,18 +393,18 @@
   </div>
 
   <!-- New Review Modal -->
-  <div class="modal" id="modal-newReview">
+  <div class="modal" id="modal-newReview" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-newReview-title">
     <div class="modal-header">
-      <h2>Новый клиент</h2>
-      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <h2 id="modal-newReview-title">Новый клиент</h2>
+      <button class="modal-close" aria-label="Закрыть" onclick="closeModal()"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
-        <label>Telegram</label>
+        <label for="reviewTelegram">Telegram</label>
         <input type="text" class="input" id="reviewTelegram" placeholder="@username">
       </div>
       <div class="form-group">
-        <label>Статус</label>
+        <label for="reviewStatus">Статус</label>
         <select class="select" id="reviewStatus">
           <option value="not_wrote">Ещё не написал</option>
           <option value="waiting">Жду</option>
@@ -398,7 +412,7 @@
         </select>
       </div>
       <div class="form-group">
-        <label>Комментарий</label>
+        <label for="reviewComment">Комментарий</label>
         <input type="text" class="input" id="reviewComment">
       </div>
       <button class="btn btn-full" onclick="saveReview()">Сохранить</button>
@@ -406,18 +420,18 @@
   </div>
 
   <!-- Withdraw Modal -->
-  <div class="modal" id="modal-withdraw">
+  <div class="modal" id="modal-withdraw" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-withdraw-title">
     <div class="modal-header">
-      <h2>Вывести из Alipay</h2>
-      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <h2 id="modal-withdraw-title">Вывести из Alipay</h2>
+      <button class="modal-close" aria-label="Закрыть" onclick="closeModal()"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-group">
-        <label>Сумма (¥)</label>
+        <label for="withdrawAmount">Сумма (¥)</label>
         <input type="number" class="input" id="withdrawAmount" step="0.01">
       </div>
       <div class="form-group">
-        <label>Комментарий</label>
+        <label for="withdrawComment">Комментарий</label>
         <input type="text" class="input" id="withdrawComment">
       </div>
       <button class="btn btn-full" onclick="saveWithdraw()">Вывести</button>
@@ -429,29 +443,29 @@
   </div>
 
   <!-- Content creator expense modal -->
-  <div class="modal" id="modal-contentExpense">
+  <div class="modal" id="modal-contentExpense" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-contentExpense-title">
     <div class="modal-header">
-      <h2>Выплата контентмейкеру</h2>
-      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <h2 id="modal-contentExpense-title">Выплата контентмейкеру</h2>
+      <button class="modal-close" aria-label="Закрыть" onclick="closeModal()"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="modal-body">
       <div class="form-row">
         <div class="form-group">
-          <label>Месяц</label>
+          <label for="contentExpenseMonth">Месяц</label>
           <input type="month" class="input" id="contentExpenseMonth" onchange="updateContentExpensePreview()">
         </div>
         <div class="form-group">
-          <label>Сумма (¥)</label>
+          <label for="contentExpenseAmount">Сумма (¥)</label>
           <input type="number" class="input" id="contentExpenseAmount" min="0" step="0.01" inputmode="decimal" oninput="updateContentExpensePreview()">
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>Курс ¥ → BYN</label>
+          <label for="contentExpenseRate">Курс ¥ → BYN</label>
           <input type="number" class="input" id="contentExpenseRate" min="0" step="0.01" inputmode="decimal" oninput="updateContentExpensePreview()">
         </div>
         <div class="form-group">
-          <label>Кому / комментарий</label>
+          <label for="contentExpenseComment">Кому / комментарий</label>
           <input type="text" class="input" id="contentExpenseComment" placeholder="Например: Анна, контент за месяц">
         </div>
       </div>
@@ -466,40 +480,41 @@
   </div>
 
   <!-- Edit Order Modal -->
-  <div class="modal" id="modal-editOrder">
+  <div class="modal" id="modal-editOrder" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-editOrder-title">
     <div class="modal-header">
-      <h2>Редактировать заказ</h2>
-      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <h2 id="modal-editOrder-title">Редактировать заказ</h2>
+      <button class="modal-close" aria-label="Закрыть" onclick="closeModal()"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="modal-body">
       <input type="hidden" id="editOrderId">
       <div class="form-row">
         <div class="form-group">
-          <label>Товар</label>
+          <label for="editOrderProduct">Товар</label>
           <input type="text" class="input" id="editOrderProduct">
         </div>
         <div class="form-group">
-          <label>Telegram</label>
+          <label for="editOrderTelegram">Telegram</label>
           <input type="text" class="input" id="editOrderTelegram" placeholder="@username">
         </div>
       </div>
+      <h3>Доставка и стоимость</h3>
       <div class="form-row">
         <div class="form-group">
-          <label>Доставка</label>
+          <label for="editOrderDeliveryType">Доставка</label>
           <select class="select" id="editOrderDeliveryType" onchange="toggleEditAirTariff()">
             <option value="auto">Авто</option>
             <option value="air">Авиа</option>
           </select>
         </div>
         <div class="form-group" id="editAutoTariffGroup">
-          <label>Тариф авто</label>
+          <label for="editOrderAutoTariff">Тариф авто</label>
           <select class="select" id="editOrderAutoTariff" onchange="updateEditPreview()">
             <option value="standard">5.50 $/кг</option>
             <option value="economy">3.9 $/кг</option>
           </select>
         </div>
         <div class="form-group" id="editAirTariffGroup" style="display:none">
-          <label>Тариф авиа</label>
+          <label for="editOrderAirTariff">Тариф авиа</label>
           <select class="select" id="editOrderAirTariff" onchange="updateEditPreview()">
             <option value="120">120 ¥/кг</option>
             <option value="110">110 ¥/кг</option>
@@ -507,7 +522,7 @@
           </select>
         </div>
         <div class="form-group">
-          <label>Валюта</label>
+          <label for="editOrderCurrency">Валюта</label>
           <select class="select" id="editOrderCurrency" onchange="updateEditPreview()">
             <option value="BYN">BYN</option>
             <option value="RUB">RUB</option>
@@ -516,21 +531,21 @@
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>Цена товара (¥)</label>
+          <label for="editOrderPriceYuan">Цена товара (¥)</label>
           <input type="number" class="input" id="editOrderPriceYuan" step="0.01" oninput="updateEditPreview()">
         </div>
         <div class="form-group">
-          <label>Вес (кг)</label>
+          <label for="editOrderWeight">Вес (кг)</label>
           <input type="number" class="input" id="editOrderWeight" step="0.1" oninput="updateEditPreview()">
         </div>
       </div>
       <div class="form-row">
         <div class="form-group">
-          <label>Курс ¥ → валюта</label>
+          <label for="editOrderRate">Курс ¥ → валюта</label>
           <input type="number" class="input" id="editOrderRate" step="0.01" oninput="updateEditPreview()">
         </div>
         <div class="form-group">
-          <label>Цена для клиента</label>
+          <label for="editOrderClientPrice">Цена для клиента</label>
           <input type="number" class="input" id="editOrderClientPrice" step="0.01" oninput="updateEditPreview()">
         </div>
       </div>
@@ -539,23 +554,27 @@
         <div class="preview-row"><span>Себестоимость:</span><span id="editPreviewCost">0 BYN</span></div>
         <div class="preview-row"><span>Прибыль:</span><span id="editPreviewProfit">0 BYN</span></div>
       </div>
+      <h3>Оплата и трек</h3>
       <div class="form-row">
         <div class="form-group">
-          <label>Предоплата</label>
+          <label for="editOrderPrepayment">Предоплата</label>
           <input type="number" class="input" id="editOrderPrepayment" step="0.01">
         </div>
         <div class="form-group">
-          <label>Трек-номер</label>
+          <label for="editOrderTrack">Трек-номер</label>
           <input type="text" class="input" id="editOrderTrack">
         </div>
       </div>
-      <div class="form-group"><label>Данные для отправки Европочтой · только в этом браузере</label>
+      <h3>Отправка клиенту</h3>
+      <div class="carrier-fields">
+      <div class="form-group"><label for="editOrderPost">Европочта · только в этом браузере</label>
         <textarea class="input" style="height:112px" rows="4" id="editOrderPost" oninput="previewPost(this)" placeholder="Вставьте сообщение клиента целиком. Укажите № отделения или адрес с номером дома."></textarea><div id="editOrderPostPreview" aria-live="polite" style="white-space:pre-line;font-size:13px;line-height:1.5;overflow-wrap:anywhere"></div></div>
       <div class="form-group"><label for="editOrderCdek">СДЭК · только в этом браузере</label>
       <textarea class="input" style="height:112px" id="editOrderCdek" oninput="previewCdek(this)" placeholder="ФИО&#10;Телефон с кодом страны (+…)&#10;Страна, город, улица и дом ПВЗ"></textarea>
       <small id="editOrderCdekPreview" aria-live="polite"></small></div>
+      </div>
       <div class="form-group">
-        <label>Комментарий</label>
+        <label for="editOrderComment">Комментарий</label>
         <input type="text" class="input" id="editOrderComment">
       </div>
       <button class="btn btn-full" onclick="updateOrder()">Сохранить</button>
@@ -563,19 +582,19 @@
   </div>
 
   <!-- Edit Review Modal -->
-  <div class="modal" id="modal-editReview">
+  <div class="modal" id="modal-editReview" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-editReview-title">
     <div class="modal-header">
-      <h2>Редактировать клиента</h2>
-      <button class="modal-close" onclick="closeModal()">&times;</button>
+      <h2 id="modal-editReview-title">Редактировать клиента</h2>
+      <button class="modal-close" aria-label="Закрыть" onclick="closeModal()"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="modal-body">
       <input type="hidden" id="editReviewId">
       <div class="form-group">
-        <label>Telegram</label>
+        <label for="editReviewTelegram">Telegram</label>
         <input type="text" class="input" id="editReviewTelegram" placeholder="@username">
       </div>
       <div class="form-group">
-        <label>Статус</label>
+        <label for="editReviewStatus">Статус</label>
         <select class="select" id="editReviewStatus">
           <option value="not_wrote">Ещё не написал</option>
           <option value="waiting">Жду</option>
@@ -583,7 +602,7 @@
         </select>
       </div>
       <div class="form-group">
-        <label>Комментарий</label>
+        <label for="editReviewComment">Комментарий</label>
         <input type="text" class="input" id="editReviewComment">
       </div>
       <button class="btn btn-full" onclick="updateReview()">Сохранить</button>
@@ -593,6 +612,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
   <script src="js/config.js"></script>
-  <script src="js/offices.js?v=ep8"></script><script src="js/shipping.js?v=ep12"></script><script src="js/cdek.js?v=ep16"></script><script src="js/app.js?v=ep12"></script>
+  <script src="js/offices.js?v=ep8"></script><script src="js/shipping.js?v=ep12"></script><script src="js/cdek.js?v=ep16"></script><script src="js/app.js?v=ui1"></script>
 </body>
 </html>
